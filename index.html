@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Free hand-tap reaction games for BlazePod pods. Runs in Chrome, with no account.">
+<title>Pod Trainer</title>
+<style>
+:root{--bg:#10201c;--panel:#182d27;--line:#345048;--text:#f2f5ee;--soft:#b3c4bb;--accent:#ffd23f;--ink:#1b1a10;--warn:#ff9d7a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.5 ui-rounded,"SF Pro Rounded",Nunito,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 64px}
+h1{font-size:30px;line-height:1.1;margin:8px 0 4px}
+h2{font-size:21px;margin:0 0 12px}
+p{margin:0 0 12px}
+.soft{color:var(--soft);font-size:15px}
+section{border-top:1px solid var(--line);padding:22px 0}
+button,select,input{font:inherit;color:inherit}
+button{min-height:46px;padding:8px 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:hover{border-color:var(--soft)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.main{background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.msg{padding:12px 14px;border-radius:12px;background:var(--panel);margin:12px 0}
+.msg.bad{border:1px solid var(--warn)}
+ul.pods{list-style:none;padding:0;margin:14px 0}
+ul.pods li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+ul.pods .who{flex:1 1 150px}
+ul.pods button{min-height:42px;padding:6px 12px;font-size:15px}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px;margin-bottom:14px}
+.choices button{text-align:left;padding:12px 14px}
+.choices b{display:block}
+.choices span{font-size:14px;color:var(--soft)}
+[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:14px 0}
+label{display:block;font-size:15px;color:var(--soft)}
+select,input[type=text]{display:block;width:100%;min-height:46px;margin-top:4px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+label.check{display:flex;align-items:center;gap:8px;min-height:46px}
+label.check input{width:22px;height:22px;accent-color:var(--accent)}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--soft);font-weight:600}
+code{background:var(--panel);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}
+summary{cursor:pointer;min-height:44px;padding:8px 0;font-weight:600}
+#play{position:fixed;inset:0;background:#0a1512;display:flex;flex-direction:column;padding:16px;overflow:auto;z-index:5}
+#play .top{display:flex;justify-content:space-between;gap:12px;font-size:20px;font-variant-numeric:tabular-nums}
+#big{font-size:clamp(40px,12vw,84px);font-weight:800;text-align:center;line-height:1.1;margin:auto 0 8px}
+#sub{text-align:center;color:var(--soft);min-height:52px;max-width:520px;margin:0 auto 16px}
+#lights{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;margin:0 auto auto}
+#lights button{width:92px;height:92px;border-radius:50%;padding:0;font-size:28px;font-weight:800;border:5px solid var(--line);background:#1a2a26}
+#lights button:disabled{opacity:1;cursor:default}
+#play .bottom{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;padding-top:18px}
+#play .bottom button{flex:1 1 150px;max-width:280px;min-height:60px;font-weight:700}
+#ouch{border-color:var(--warn);color:var(--warn)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Pod Trainer</h1>
+  <p class="soft">Hand-tap reaction games. Feet stay flat, and nobody hops.</p>
+
+  <section id="first" aria-labelledby="h-first" hidden>
+    <h2 id="h-first">Before you start</h2>
+    <div id="firstText"></div>
+    <div id="flagHelp" hidden>
+      <p>Chrome needs one setting turned on so it can find your pods. You do this once on each phone or laptop.</p>
+      <ol>
+        <li>Copy this address: <code id="flag">chrome://flags/#enable-experimental-web-platform-features</code></li>
+        <li>Paste it into Chrome's address bar and go there.</li>
+        <li>Change the highlighted setting to Enabled, then tap Relaunch.</li>
+        <li>Come back to this page.</li>
+      </ol>
+      <p class="soft">This turns on Chrome's experimental web features for every site. You can set it back to Default when you finish playing.</p>
+      <button id="copyFlag">Copy the address</button>
+    </div>
+    <p class="soft" style="margin-top:12px">You can try every game now with pretend pods.</p>
+  </section>
+
+  <section aria-labelledby="h-pods">
+    <h2 id="h-pods">1. Connect the pods</h2>
+    <div class="row">
+      <button class="main" id="add">Connect a pod</button>
+      <button id="addSim">Add a pretend pod</button>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="manual" class="msg" hidden>
+      <label>Pod ID from nRF Connect
+        <input type="text" id="mfr" autocomplete="off" spellcheck="false" placeholder="5A01DEADBEEF">
+      </label>
+      <p class="soft" style="margin-top:8px">In nRF Connect, scan, open the BlazePod entry without connecting, and copy the value after 0x09D7. It changes each time the pod restarts.</p>
+      <button id="useMfr">Connect with this ID</button>
+    </div>
+    <ul class="pods" id="pods"></ul>
+    <details>
+      <summary>Connection help</summary>
+      <p>Use Chrome on Android or a laptop. Close the BlazePod app first, because a pod accepts only one connection.</p>
+      <p>Chrome has to read each pod's broadcast, which needs a setting. The steps appear at the top of this page until the setting is on.</p>
+      <p>If the pod is not found, tap it to wake it and move closer.</p>
+      <p id="support" class="soft"></p>
+    </details>
+  </section>
+
+  <section aria-labelledby="h-drill">
+    <h2 id="h-drill">2. Pick a game</h2>
+    <div class="choices" id="modes"></div>
+    <h2>Body position</h2>
+    <div class="choices" id="positions"></div>
+    <div class="msg" id="setup"></div>
+    <div class="fields" id="fields"></div>
+    <div class="row">
+      <button class="main" id="start">Start</button>
+      <label class="check"><input type="checkbox" id="sound" checked> Sounds</label>
+    </div>
+    <p class="soft" id="startNote" style="margin-top:10px"></p>
+  </section>
+
+  <section aria-labelledby="h-scores">
+    <h2 id="h-scores">3. Scores</h2>
+    <div id="scores"></div>
+  </section>
+
+  <p class="soft">These are games, not medical advice. An athlete with an injury should follow the limits set by their doctor or physical therapist. Scores stay in this browser and are never uploaded. Unofficial project, not affiliated with BlazePod. Pod commands come from the public notes at github.com/sasodoma/blazepod-hacking.</p>
+</main>
+
+<div id="play" role="dialog" aria-modal="true" aria-label="Game" hidden>
+  <div class="top"><span id="left"></span><span id="right"></span></div>
+  <div id="big" aria-live="polite"></div>
+  <div id="sub"></div>
+  <div id="lights"></div>
+  <div class="bottom">
+    <button id="ouch">Something hurts</button>
+    <button id="stop">Stop</button>
+    <button id="again" class="main" hidden>Play again</button>
+    <button id="close" hidden>Done</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+/* ---------- Pod protocol ---------- */
+const COMPANY = 0x09d7;
+const S = {
+  auth:  ['6e400001-b5a3-f393-e0a9-e50e24dcca9e', '6e400002-b5a3-f393-e0a9-e50e24dcca9e'],
+  color: ['50c97bfa-4cb8-4c84-b745-0e58a0280cd6', '50c912a2-4cb8-4c84-b745-0e58a0280cd6'],
+  tap:   ['50c928bd-4cb8-4c84-b745-0e58a0280cd6', '50c9727e-4cb8-4c84-b745-0e58a0280cd6'],
+};
+
+// A pod ignores commands until it gets a 7-byte hello worked out from its own broadcast.
+function helloFor(mfr) {
+  const t = mfr.slice(-5);
+  const poly = (0xedb88321 + t[0] % 50) >>> 0;
+  let c = 0xffffffff;
+  for (let i = 1; i < 5; i++) {
+    c ^= t[i];
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ poly : c >>> 1;
+  }
+  c = ~c >>> 0;
+  c = (c + (c << 3)) >>> 0;
+  c = (c ^ (c >>> 11)) >>> 0;
+  c = (c + (c << 15)) >>> 0;
+  return Uint8Array.of(0x73, 0x65, 0x61, c & 255, (c >>> 8) & 255, (c >>> 16) & 255, c >>> 24);
+}
+// Color order is green, blue, red. A fourth byte of 1 means "turn off when tapped".
+const colorBytes = ([r, g, b], offOnTap) => Uint8Array.from(offOnTap ? [g, b, r, 1] : [g, b, r]);
+// Byte 0 is the state (0 = pod was dark). Bytes 1-4 are milliseconds since it lit up.
+const readTap = v => ({ lit: v.getUint8(0) !== 0, ms: v.getUint32(1, true) });
+
+function parseId(text) {
+  let hex = text.trim().replace(/^.*0x(?=[0-9a-f\s:-]+$)/i, '').replace(/[\s:-]/g, '');
+  if (!/^([0-9a-f]{2}){5,}$/i.test(hex)) return null;
+  if (hex.length >= 14 && /^d709/i.test(hex)) hex = hex.slice(4);
+  return Uint8Array.from(hex.match(/../g), h => parseInt(h, 16));
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+class RealPod {
+  constructor(device) {
+    this.device = device; this.id = device.id; this.ready = false; this.queue = Promise.resolve();
+    device.addEventListener('gattserverdisconnected', () => {
+      const was = this.ready; this.ready = false;
+      if (was) podLost(this);
+    });
+  }
+  readBroadcast() {
+    return new Promise((ok, fail) => {
+      if (!this.device.watchAdvertisements) return fail(new Error('NO_ID'));
+      const ac = new AbortController();
+      const done = (fn, x) => { clearTimeout(timer); this.device.removeEventListener('advertisementreceived', on); ac.abort(); fn(x); };
+      const on = e => {
+        const d = e.manufacturerData.get(COMPANY);
+        if (d && d.byteLength >= 5) done(ok, new Uint8Array(d.buffer, d.byteOffset, d.byteLength).slice());
+      };
+      const timer = setTimeout(() => done(fail, new Error('NO_ID')), 10000);
+      this.device.addEventListener('advertisementreceived', on);
+      this.device.watchAdvertisements({ signal: ac.signal }).catch(e => { if (e.name !== 'AbortError') done(fail, new Error('NO_ID')); });
+    });
+  }
+  async connect(mfr) {
+    mfr = mfr || await this.readBroadcast();
+    try {
+      const gatt = await this.device.gatt.connect();
+      const ch = async ([s, c]) => (await gatt.getPrimaryService(s)).getCharacteristic(c);
+      await (await ch(S.auth)).writeValueWithResponse(helloFor(mfr));
+      this.color = await ch(S.color);
+      const tap = await ch(S.tap);
+      tap.addEventListener('characteristicvaluechanged', e => {
+        if (e.target.value.byteLength >= 5) tapped(this, readTap(e.target.value));
+      });
+      await tap.startNotifications();
+      this.ready = true;
+    } catch (e) { this.disconnect(); throw e; }
+  }
+  // Chrome rejects overlapping writes to one device, so they wait in line.
+  set(rgb, offOnTap) {
+    const job = this.queue.then(async () => {
+      const b = colorBytes(rgb, offOnTap);
+      try { await this.color.writeValueWithoutResponse(b); }
+      catch { await sleep(40); await this.color.writeValueWithoutResponse(b); }
+    });
+    this.queue = job.catch(() => {});
+    return job;
+  }
+  disconnect() { this.ready = false; try { this.device.gatt.disconnect(); } catch {} }
+}
+
+let simCount = 0;
+class PretendPod {
+  constructor() { this.id = 'pretend-' + ++simCount; this.pretend = true; this.ready = true; this.at = 0; }
+  async set(rgb, offOnTap) { this.at = rgb.some(Boolean) ? performance.now() : 0; this.auto = offOnTap; }
+  press() {
+    const t = { lit: !!this.at, ms: this.at ? Math.round(performance.now() - this.at) : 0 };
+    if (this.auto) this.at = 0;
+    tapped(this, t);
+  }
+  disconnect() { this.ready = false; }
+}
+
+/* ---------- Pod list ---------- */
+const OFF = [0, 0, 0];
+let pods = [], waitingForId = null, run = null, busy = false;
+
+function say(text, bad) {
+  $('status').innerHTML = '';
+  if (!text) return;
+  const d = document.createElement('div');
+  d.className = 'msg' + (bad ? ' bad' : ''); d.textContent = text; $('status').append(d);
+}
+const numberOf = p => pods.indexOf(p) + 1;
+
+async function connectPod(pod, mfr) {
+  busy = true; renderPods();
+  say('Listening for the pod. Tap it if it is asleep.');
+  try {
+    await pod.connect(mfr);
+    if (!pods.includes(pod)) pods.push(pod);
+    waitingForId = null; $('manual').hidden = true;
+    say('Pod ' + numberOf(pod) + ' is connected.');
+    blink(pod).catch(() => {});
+  } catch (e) {
+    if (e.message === 'NO_ID') {
+      waitingForId = pod; $('manual').hidden = false;
+      say('Chrome could not read this pod\'s ID. Check the Chrome setting, or enter the ID below.', true);
+    } else {
+      say('The pod did not connect. Close the BlazePod app, tap the pod to wake it, and try again. (' + e.message + ')', true);
+    }
+  }
+  busy = false; renderPods();
+}
+
+async function blink(pod) {
+  for (let i = 0; i < Math.max(1, numberOf(pod)) && !run; i++) {
+    await pod.set([255, 170, 0]); await sleep(220); await pod.set(OFF); await sleep(220);
+  }
+}
+
+function podLost(pod) {
+  say('Pod ' + numberOf(pod) + ' disconnected. Tap Reconnect.', true);
+  renderPods();
+  if (run && run.pods.includes(pod)) run.stop('lost');
+}
+
+function button(text, fn, label) {
+  const b = document.createElement('button'); b.textContent = text; b.onclick = fn;
+  if (label) b.setAttribute('aria-label', label);
+  return b;
+}
+
+function renderPods() {
+  $('add').disabled = busy;
+  const ul = $('pods'); ul.innerHTML = '';
+  pods.forEach((p, i) => {
+    const li = document.createElement('li'), who = document.createElement('div'), n = 'pod ' + (i + 1);
+    who.className = 'who';
+    who.textContent = 'Pod ' + (i + 1) + (p.pretend ? ' (pretend)' : p.ready ? '' : ' (disconnected)');
+    li.append(who);
+    if (i) li.append(button('Move up', () => { pods.splice(i - 1, 0, pods.splice(i, 1)[0]); renderPods(); }, 'Move ' + n + ' up'));
+    if (!p.ready) { const b = button('Reconnect', () => connectPod(p), 'Reconnect ' + n); b.disabled = busy; li.append(b); }
+    else if (!p.pretend) li.append(button('Blink', () => blink(p).catch(() => {}), 'Blink ' + n));
+    li.append(button('Remove', () => { pods = pods.filter(x => x !== p); p.disconnect(); renderPods(); }, 'Remove ' + n));
+    ul.append(li);
+  });
+  updateStart();
+}
+
+$('add').onclick = async () => {
+  if (!navigator.bluetooth) return say('This browser cannot use Bluetooth. Open the page in Chrome on Android or a laptop.', true);
+  let device;
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'BlazePod' }, { manufacturerData: [{ companyIdentifier: COMPANY }] }],
+      optionalServices: [S.auth[0], S.color[0], S.tap[0]],
+      optionalManufacturerData: [COMPANY],
+    });
+  } catch (e) {
+    if (e.name !== 'NotFoundError') say('Chrome blocked Bluetooth: ' + e.message, true);
+    return;
+  }
+  const known = pods.find(p => p.id === device.id);
+  if (known && known.ready) return say('That one is already connected as pod ' + numberOf(known) + '.');
+  connectPod(known || new RealPod(device));
+};
+$('addSim').onclick = () => { if (pods.length < 12) pods.push(new PretendPod()); say(''); renderPods(); };
+$('useMfr').onclick = () => {
+  const id = parseId($('mfr').value);
+  if (!id) return say('That ID does not look right. It should be at least 10 characters, using only 0-9 and A-F.', true);
+  if (waitingForId) connectPod(waitingForId, id);
+};
+
+/* ---------- Games ---------- */
+const COLORS = { Green: [0, 255, 40], Blue: [0, 60, 255], Red: [255, 0, 0], Yellow: [255, 190, 0], Pink: [255, 0, 150], White: [255, 255, 255] };
+const MODES = {
+  random:   { name: 'Random', about: 'One lights up. Tap it, then find the next.' },
+  sequence: { name: 'Sequence', about: 'Tap the pods in number order.' },
+  all:      { name: 'All at once', about: 'Every pod lights. Clear them all.' },
+  reaction: { name: 'Reaction test', about: 'Wait for the light, then tap fast.' },
+};
+const POSITIONS = {
+  seated: { name: 'Seated', about: 'Start here',
+    text: 'Sit in a chair at a table with both feet resting flat. Spread the pods on the table within easy arm reach. Tap with hands.' },
+  standing: { name: 'Standing', about: 'Only if cleared to stand and play',
+    text: 'Stand at a counter with both feet flat, about hip width apart. Keep every pod between belly and shoulder height, and close enough to reach without stepping, twisting or lifting a heel. Tap with hands.' },
+};
+const FIELDS = {
+  seconds: { label: 'Time', options: [[20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [60, '60 seconds']], modes: ['random'] },
+  rounds:  { label: 'Rounds', options: [[1, '1'], [2, '2'], [3, '3'], [5, '5']], modes: ['sequence', 'all'] },
+  tries:   { label: 'Lights', options: [[5, '5'], [10, '10'], [15, '15']], modes: ['reaction'] },
+  gap:     { label: 'Pause between lights', options: [[200, 'Short'], [600, 'Medium'], [1200, 'Long']], modes: ['random', 'sequence'] },
+  limit:   { label: 'Time to tap each light', options: [[3000, '3 seconds'], [5000, '5 seconds'], [8000, '8 seconds']], modes: ['random', 'sequence', 'reaction'] },
+  color:   { label: 'Color', options: [...Object.keys(COLORS), 'Mix'].map(c => [c, c]), modes: ['random', 'sequence', 'all', 'reaction'] },
+};
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const opt = Object.assign({ mode: 'random', position: 'seated', seconds: 30, rounds: 3, tries: 10, gap: 600, limit: 5000, color: 'Green' }, load('pt.options', {}));
+opt.position = 'seated'; // always begin each visit in the gentler position
+let scores = load('pt.scores', []);
+
+function renderChoices(box, set, key) {
+  $(box).innerHTML = '';
+  for (const k in set) {
+    const b = button('', () => { opt[key] = k; save('pt.options', opt); renderGame(); });
+    const t = document.createElement('b'), s = document.createElement('span');
+    t.textContent = set[k].name; s.textContent = set[k].about; b.append(t, s);
+    b.setAttribute('aria-pressed', opt[key] === k); $(box).append(b);
+  }
+}
+function renderGame() {
+  renderChoices('modes', MODES, 'mode'); renderChoices('positions', POSITIONS, 'position');
+  $('setup').textContent = POSITIONS[opt.position].text + ' Keep pods off the floor, so there is no deep crouching. Stop if anything hurts.';
+  const box = $('fields'); box.innerHTML = '';
+  for (const k in FIELDS) {
+    const f = FIELDS[k]; if (!f.modes.includes(opt.mode)) continue;
+    const l = document.createElement('label'), s = document.createElement('select');
+    l.textContent = f.label; s.id = 'f-' + k;
+    f.options.forEach(([v, t]) => s.add(new Option(t, v, false, String(v) === String(opt[k]))));
+    s.onchange = () => { opt[k] = k === 'color' ? s.value : Number(s.value); save('pt.options', opt); };
+    l.append(s); box.append(l);
+  }
+  updateStart();
+}
+const readyPods = () => pods.filter(p => p.ready);
+function updateStart() {
+  const n = readyPods().length, need = opt.mode === 'reaction' ? 1 : 2;
+  $('start').disabled = n < need || busy;
+  $('startNote').textContent = n < need ? 'Connect at least ' + need + (need > 1 ? ' pods' : ' pod') + ' to play. Pretend pods work too.'
+    : readyPods().some(p => p.pretend) ? 'Practice with pretend pods is not saved to scores.' : '';
+}
+
+let audio;
+function beep(freq, len = 0.09) {
+  if (!$('sound').checked) return;
+  try {
+    audio = audio || new AudioContext(); audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = freq; g.gain.setValueAtTime(0.15, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + len);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + len);
+  } catch {}
+}
+
+const STOP = Symbol('stop');
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+const secs = ms => (ms / 1000).toFixed(2) + ' s';
+
+class Run {
+  constructor(list, o) {
+    this.pods = list; this.o = o; this.waiters = new Set();
+    this.times = []; this.hits = 0; this.missed = 0; this.early = 0; this.rounds = [];
+  }
+  // One wait primitive: ends on a matching tap, on timeout (null), or when the game stops.
+  wait(ms, match) {
+    return new Promise((ok, fail) => {
+      if (this.why) return fail(STOP);
+      const w = { match, end: (fn, x) => { clearTimeout(w.t); this.waiters.delete(w); fn(x); }, ok, fail };
+      w.t = setTimeout(() => w.end(ok, null), Math.max(0, ms));
+      this.waiters.add(w);
+    });
+  }
+  tap(pod, t) { for (const w of [...this.waiters]) if (w.match && w.match(pod, t)) w.end(w.ok, { pod, t }); }
+  stop(why) { if (this.why) return; this.why = why; for (const w of [...this.waiters]) w.end(w.fail, STOP); }
+
+  rgb() { const all = Object.values(COLORS); return this.o.color === 'Mix' ? all[Math.random() * all.length | 0] : COLORS[this.o.color]; }
+  async light(pod) {
+    const c = this.rgb(); pod.since = performance.now(); paint(pod, c);
+    try { await pod.set(c, true); } catch { this.stop('lost'); throw STOP; }
+  }
+  async dark(pod) { paint(pod, null); try { await pod.set(OFF); } catch {} }
+  // Prefer the pod's own timer, which leaves out Bluetooth delay.
+  took(pod, t) { const wall = performance.now() - pod.since; return t.ms > 0 && t.ms < wall + 250 ? t.ms : wall; }
+  hit(pod, t) { const ms = this.took(pod, t); this.hits++; this.times.push(ms); paint(pod, null); beep(880); return ms; }
+  pick() {
+    const c = this.pods.length > 1 ? this.pods.filter(p => p !== this.last) : this.pods;
+    return this.last = c[Math.random() * c.length | 0];
+  }
+  async one(pod, limit) {
+    const got = this.wait(limit, (p, t) => p === pod && t.lit);
+    got.catch(() => {});
+    await this.light(pod);
+    const r = await got;
+    if (r) return this.hit(pod, r.t);
+    await this.dark(pod); return null;
+  }
+
+  async random() {
+    const end = performance.now() + this.o.seconds * 1000;
+    const tick = setInterval(() => { $('left').textContent = Math.max(0, Math.ceil((end - performance.now()) / 1000)) + ' s left'; }, 200);
+    try {
+      while (performance.now() < end) {
+        const left = end - performance.now();
+        const ms = await this.one(this.pick(), Math.min(this.o.limit, left));
+        if (ms === null && left > this.o.limit) this.missed++;
+        $('big').textContent = this.hits;
+        await this.wait(Math.min(this.o.gap, Math.max(0, end - performance.now())));
+      }
+    } finally { clearInterval(tick); }
+  }
+  async sequence() {
+    for (let r = 0; r < this.o.rounds; r++) {
+      $('left').textContent = 'Round ' + (r + 1) + ' of ' + this.o.rounds;
+      for (const p of this.pods) {
+        $('big').textContent = 'Pod ' + numberOf(p);
+        if (await this.one(p, this.o.limit) === null) this.missed++;
+        await this.wait(this.o.gap);
+      }
+    }
+  }
+  async all() {
+    for (let r = 0; r < this.o.rounds; r++) {
+      $('left').textContent = 'Round ' + (r + 1) + ' of ' + this.o.rounds;
+      $('big').textContent = 'Ready'; await this.wait(1500);
+      const lit = new Set(this.pods), began = performance.now(), cap = 5000 * this.pods.length;
+      const done = this.wait(cap, (p, t) => {
+        if (t.lit && lit.delete(p)) { this.hit(p, t); $('big').textContent = lit.size || 'Clear!'; }
+        return lit.size === 0;
+      });
+      done.catch(() => {});
+      $('big').textContent = 'Go!';
+      await Promise.all(this.pods.map(p => this.light(p)));
+      if (await done) this.rounds.push(performance.now() - began);
+      else { this.missed += lit.size; await Promise.all([...lit].map(p => this.dark(p))); }
+      await this.wait(1500);
+    }
+  }
+  async reaction() {
+    for (let i = 0; i < this.o.tries; i++) {
+      $('left').textContent = 'Light ' + (i + 1) + ' of ' + this.o.tries;
+      const from = performance.now();
+      // A tap before the light restarts the wait. The first 400 ms ignores bounce from the last hit.
+      while (await this.wait(1200 + Math.random() * 2000, (p, t) => !t.lit && performance.now() - from > 400)) {
+        this.early++; $('big').textContent = 'Too early'; beep(200, 0.2);
+      }
+      const ms = await this.one(this.pick(), this.o.limit);
+      if (ms === null) this.missed++;
+      $('big').textContent = ms === null ? 'Missed' : secs(ms);
+    }
+  }
+}
+
+function tapped(pod, t) { if (run) run.tap(pod, t); }
+
+function paint(pod, rgb) {
+  const b = pod.dot; if (!b) return;
+  b.dataset.lit = rgb ? '1' : '';
+  b.style.background = rgb ? 'rgb(' + rgb + ')' : '';
+  b.style.color = rgb ? '#10201c' : '';
+  b.style.boxShadow = rgb ? '0 0 34px rgb(' + rgb + ')' : '';
+}
+
+const scoreOf = (r, o) => o.mode === 'random' ? r.hits
+  : o.mode === 'reaction' ? (r.times.length ? mean(r.times) : null)
+  : o.mode === 'all' ? (r.rounds.length ? mean(r.rounds) : null)
+  : (r.times.length ? mean(r.times) : null);
+const showScore = s => s.score === null ? 'No score' : s.mode === 'random' ? s.score + ' taps' : secs(s.score);
+const scoreLabel = { random: 'taps', sequence: 'average tap', all: 'average round', reaction: 'average reaction' };
+const gameKey = (o, n) => JSON.stringify([o.mode, o.position, n, ...Object.keys(FIELDS).filter(k => k !== 'color' && FIELDS[k].modes.includes(o.mode)).map(k => o[k])]);
+const better = (a, b) => a.mode === 'random' ? a.score > b.score : a.score < b.score;
+const counts = s => s.score !== null && (s.mode === 'random' || !s.missed); // a missed light can't set a timed best
+
+async function play() {
+  const list = readyPods(), o = { ...opt };
+  const me = run = new Run(list, o);
+  $('play').hidden = false; $('again').hidden = $('close').hidden = true; $('stop').hidden = $('ouch').hidden = false;
+  $('left').textContent = ''; $('right').textContent = MODES[o.mode].name;
+  $('sub').textContent = POSITIONS[o.position].name + '. Both feet flat.';
+  $('lights').innerHTML = '';
+  for (const p of list) {
+    p.dot = button(String(numberOf(p)), () => p.press && p.press(), 'Pod ' + numberOf(p));
+    p.dot.disabled = !p.pretend; $('lights').append(p.dot);
+  }
+  $('stop').focus();
+  let lock; try { lock = await navigator.wakeLock.request('screen'); } catch {}
+  try {
+    await Promise.all(list.map(p => me.dark(p)));
+    for (const n of [3, 2, 1]) { $('big').textContent = n; beep(440); await me.wait(800); }
+    $('big').textContent = 'Go!'; beep(880, 0.25);
+    await me[o.mode]();
+  } catch (e) { if (e !== STOP) { console.error(e); me.why = 'error'; } }
+  run = null;
+  await Promise.all(list.filter(p => p.ready).map(p => me.dark(p)));
+  try { await lock.release(); } catch {}
+  finish(me, list, o);
+}
+
+function finish(r, list, o) {
+  $('stop').hidden = $('ouch').hidden = true; $('close').hidden = false; $('again').hidden = r.why === 'pain';
+  $('left').textContent = '';
+  if (r.why) {
+    const text = {
+      pain: ['Good call', 'Sit down and tell a grown-up where it hurts. Games are done for now.'],
+      lost: ['Pod lost', 'A pod disconnected, so this game was not scored. Reconnect it and try again.'],
+      hidden: ['Paused', 'The page went into the background, so this game was not scored.'],
+      user: ['Stopped', 'This game was not scored.'],
+    }[r.why] || ['Stopped', 'Something went wrong, so this game was not scored.'];
+    $('big').textContent = text[0]; $('sub').textContent = text[1];
+  } else {
+    const s = { at: Date.now(), mode: o.mode, position: o.position, pods: list.length, key: gameKey(o, list.length), score: scoreOf(r, o), missed: r.missed, early: r.early };
+    const old = scores.filter(x => x.key === s.key && counts(x));
+    const best = counts(s) && old.length > 0 && old.every(x => better(s, x));
+    const practice = list.some(p => p.pretend);
+    if (!practice) { scores = [s, ...scores].slice(0, 200); save('pt.scores', scores); renderScores(); }
+    $('big').textContent = s.score === null ? 'Nice try' : o.mode === 'random' ? s.score : secs(s.score);
+    const bits = [];
+    if (s.score !== null) bits.push(scoreLabel[o.mode]);
+    if (r.times.length) bits.push('fastest tap ' + secs(Math.min(...r.times)));
+    if (r.missed) bits.push(r.missed + ' missed');
+    if (r.early) bits.push(r.early + ' early');
+    $('sub').textContent = (best && !practice ? 'New best! ' : '') + bits.join(', ') + '. Rest for a minute before the next game.';
+    beep(660, 0.15); setTimeout(() => beep(990, 0.3), 150);
+  }
+  $('close').focus(); renderPods();
+}
+
+function renderScores() {
+  const box = $('scores'); box.innerHTML = '';
+  if (!scores.length) { box.innerHTML = '<p class="soft">Finished games with real pods show up here.</p>'; return; }
+  const wrap = document.createElement('div'), t = document.createElement('table'); wrap.className = 'tablewrap';
+  const row = (cells, tag) => { const tr = t.insertRow(); cells.forEach(c => { const x = document.createElement(tag); x.textContent = c; tr.append(x); }); };
+  row(['When', 'Game', 'Position', 'Pods', 'Score', 'Missed', 'Early'], 'th');
+  scores.slice(0, 20).forEach(s => row([
+    new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
+    (MODES[s.mode] || {}).name, (POSITIONS[s.position] || {}).name, s.pods, showScore(s), s.missed, s.early], 'td'));
+  wrap.append(t);
+  box.append(wrap, document.createElement('br'), button('Clear scores', e => {
+    if (e.target.dataset.sure) { scores = []; save('pt.scores', scores); renderScores(); }
+    else { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to erase all scores'; }
+  }));
+}
+
+$('start').onclick = play; $('again').onclick = () => readyPods().length >= (opt.mode === 'reaction' ? 1 : 2) ? play() : $('close').click();
+$('stop').onclick = () => run && run.stop('user');
+$('ouch').onclick = () => run && run.stop('pain');
+$('close').onclick = () => { $('play').hidden = true; $('start').focus(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && run) run.stop('hidden'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') run ? run.stop('user') : ($('play').hidden = true); });
+
+const canRead = typeof BluetoothDevice !== 'undefined' && 'watchAdvertisements' in BluetoothDevice.prototype;
+$('support').textContent = 'This browser: Bluetooth ' + (navigator.bluetooth ? 'available' : 'not available') + ', automatic pod ID ' + (canRead ? 'available' : 'not available') + '.';
+const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (!navigator.bluetooth || !canRead) {
+  $('first').hidden = false;
+  if (isApple) $('firstText').textContent = 'Safari and Chrome on iPhone and iPad cannot connect to the pods. Open this page in Chrome on an Android phone or a laptop.';
+  else if (!navigator.bluetooth) $('firstText').textContent = 'This browser cannot connect to the pods. Open this page in Chrome on an Android phone or a laptop, using its https address.';
+  else $('flagHelp').hidden = false;
+}
+$('copyFlag').onclick = async e => {
+  try { await navigator.clipboard.writeText($('flag').textContent); e.target.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren($('flag')); e.target.textContent = 'Selected. Now copy it'; }
+};
+renderGame(); renderPods(); renderScores();
+</script>
+</body>
+</html>
