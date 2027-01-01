@@ -84,6 +84,7 @@ summary{cursor:pointer;min-height:44px;padding:8px 0;font-weight:600}
     <div class="row">
       <button class="main" id="add">Connect a pod</button>
       <button id="addSim">Add a pretend pod</button>
+      <button id="mine" hidden>Reconnect my pods</button>
       <button id="release" hidden>Disconnect all</button>
     </div>
     <div id="status" role="status" aria-live="polite"></div>
@@ -100,7 +101,8 @@ summary{cursor:pointer;min-height:44px;padding:8px 0;font-weight:600}
       <p>Use Chrome on Android or a laptop. Close the BlazePod app first, because a pod accepts only one connection.</p>
       <p>Chrome has to read each pod's broadcast, which needs a setting. The steps appear at the top of this page until the setting is on.</p>
       <p>If the pod is not found, tap it to wake it and move closer. If that does not work, set it on its charger for a moment and lift it off.</p>
-      <p>Pods need connecting again each time this page is opened or refreshed. Tap Disconnect all before you go back to the BlazePod app.</p>
+      <p>Pods need connecting again each time this page is opened or refreshed. To do them all with one tap, turn on a second Chrome setting: <code>chrome://flags/#enable-web-bluetooth-new-permissions-backend</code>. Relaunch Chrome, connect each pod one more time, and after that use Reconnect my pods.</p>
+      <p>Tap Disconnect all before you go back to the BlazePod app.</p>
       <p id="support" class="soft"></p>
     </details>
   </section>
@@ -264,17 +266,44 @@ function say(text, bad) {
 }
 const numberOf = p => pods.indexOf(p) + 1;
 
-async function connectPod(pod, mfr) {
+// Remembers which pods were used, and their order, in this browser only.
+const savedPods = () => { try { return JSON.parse(localStorage.getItem('pt.pods')) || []; } catch { return []; } };
+function savePods(removed) {
+  const now = pods.filter(p => !p.pretend).map(p => p.id);
+  const ids = [...now, ...savedPods().filter(id => !now.includes(id) && id !== removed)];
+  try { localStorage.setItem('pt.pods', JSON.stringify(ids)); } catch {}
+}
+async function reconnectMine() {
+  const order = savedPods();
+  let found = [];
+  try { found = (await navigator.bluetooth.getDevices()).filter(d => order.includes(d.id)); } catch {}
+  if (!found.length) return say('Chrome did not remember your pods. Turn on the second Chrome setting in Connection help, then connect each pod one more time.', true);
+  found.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  let ok = 0;
+  for (const d of found) {
+    const known = pods.find(p => p.id === d.id);
+    if (known && known.ready || await connectPod(known || new RealPod(d), null, true)) ok++;
+  }
+  const place = p => p.pretend ? 1e9 : order.indexOf(p.id) < 0 ? 1e6 : order.indexOf(p.id);
+  pods.sort((a, b) => place(a) - place(b));
+  say(ok + ' of ' + found.length + ' pods connected.' + (ok < found.length ? ' Tap the missing ones to wake them, then tap Reconnect my pods again.' : ''), ok < found.length);
+  renderPods();
+}
+
+async function connectPod(pod, mfr, group) {
+  let ok = false;
   busy = true; connecting = pod; renderPods();
   say('Listening for the pod. Tap it if it is asleep.');
   try {
     await pod.connect(mfr);
     if (!pods.includes(pod)) pods.push(pod);
+    ok = true; savePods();
     waitingForId = null; $('manual').hidden = true;
     say('Pod ' + numberOf(pod) + ' is connected. Watch for the amber blink.');
     tryBlink(pod);
   } catch (e) {
-    if (e.message === 'NO_ID') {
+    if (group) { /* reconnectMine reports the total */ }
+    else if (e.message === 'NO_ID') {
       waitingForId = pod; $('manual').hidden = false;
       say('Chrome could not read this pod\'s ID. Check the Chrome setting, or enter the ID below.', true);
     } else {
@@ -282,6 +311,7 @@ async function connectPod(pod, mfr) {
     }
   }
   busy = false; connecting = null; renderPods();
+  return ok;
 }
 
 async function blink(pod) {
@@ -319,7 +349,8 @@ function button(text, fn, label) {
 }
 
 function renderPods() {
-  $('add').disabled = busy;
+  $('add').disabled = $('mine').disabled = busy;
+  $('mine').hidden = !(navigator.bluetooth && navigator.bluetooth.getDevices) || !savedPods().some(id => !pods.some(p => p.id === id && p.ready));
   $('release').hidden = !pods.some(p => !p.pretend && p.ready); $('release').disabled = busy;
   const ul = $('pods'); ul.innerHTML = '';
   pods.forEach((p, i) => {
@@ -327,10 +358,10 @@ function renderPods() {
     who.className = 'who';
     who.textContent = 'Pod ' + (i + 1) + (p.pretend ? ' (pretend)' : p.ready ? '' : ' (disconnected)');
     li.append(who);
-    if (i) li.append(button('Move up', () => { pods.splice(i - 1, 0, pods.splice(i, 1)[0]); renderPods(); }, 'Move ' + n + ' up'));
+    if (i) li.append(button('Move up', () => { pods.splice(i - 1, 0, pods.splice(i, 1)[0]); savePods(); renderPods(); }, 'Move ' + n + ' up'));
     if (!p.ready) { const b = button('Reconnect', () => connectPod(p), 'Reconnect ' + n); b.disabled = busy; li.append(b); }
     else if (!p.pretend) li.append(button('Blink', () => tryBlink(p), 'Blink ' + n));
-    li.append(button('Remove', () => { pods = pods.filter(x => x !== p); p.disconnect(); renderPods(); }, 'Remove ' + n));
+    li.append(button('Remove', () => { pods = pods.filter(x => x !== p); p.disconnect(); savePods(p.id); renderPods(); }, 'Remove ' + n));
     ul.append(li);
   });
   updateStart();
@@ -354,7 +385,7 @@ $('add').onclick = async () => {
   connectPod(known || new RealPod(device));
 };
 $('addSim').onclick = () => { if (pods.length < 12) pods.push(new PretendPod()); say(''); renderPods(); };
-$('release').onclick = releaseAll;
+$('release').onclick = releaseAll; $('mine').onclick = reconnectMine;
 addEventListener('pagehide', letGo);
 addEventListener('pageshow', e => { if (e.persisted) renderPods(); });
 $('useMfr').onclick = () => {
