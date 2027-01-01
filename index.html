@@ -72,7 +72,12 @@ details.game small{display:block;color:var(--soft);font-size:14px}
 details.game b{font-variant-numeric:tabular-nums}
 #startBar{position:fixed;left:0;right:0;bottom:calc(65px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);padding:10px 16px;z-index:2}
 #startBar>div{max-width:728px;margin:0 auto}
-#start{width:100%;min-height:54px;font-size:19px}
+.bar{display:flex;gap:10px}
+.bar button{min-height:54px;font-size:19px}
+.bar .main{flex:1}
+.steps{display:flex;gap:6px;margin:4px 0 18px}
+.steps button{flex:1 1 0;padding:8px 4px;color:var(--soft);font-size:16px}
+.steps [aria-current]{color:var(--text);font-weight:700;border-color:var(--accent)}
 #startNote{margin:0 0 8px;font-size:15px;line-height:1.35}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--panel);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:3}
 nav button{flex:1 1 0;max-width:190px;min-height:64px;padding:6px 2px;border:0;border-radius:0;background:none;color:var(--soft);font-size:16px}
@@ -101,24 +106,56 @@ nav button[aria-current=page]{color:var(--accent);font-weight:700;box-shadow:ins
 </header>
 <main>
   <div id="v-train">
-    <h2>Who is playing</h2>
-    <div class="row" id="chips"></div>
-    <h2>Game</h2>
-    <div class="choices" id="modes"></div>
-    <div id="formatBox" hidden>
-      <h2>How to play together</h2>
-      <div class="choices" id="formats"></div>
+    <div class="steps" role="group" aria-label="Setup pages">
+      <button id="go1">1. Setup</button><button id="go2">2. Lights</button><button id="go3">3. Duration</button>
     </div>
-    <h2>Position and distance</h2>
-    <div class="choices" id="positions"></div>
-    <div class="fields" id="distBox"></div>
-    <div class="msg" id="setup"></div>
-    <h2>Settings</h2>
-    <div class="fields" id="fields"></div>
-    <label class="check"><input type="checkbox" id="sound" checked> Sounds</label>
+    <div id="step1">
+      <div id="savedBox"></div>
+      <h2>Game</h2>
+      <div class="choices" id="modes"></div>
+      <h2>Stations</h2>
+      <p class="soft">A station is a group of pods running its own copy of the game.</p>
+      <div class="fields" id="stationBox"></div>
+      <h2>Position and distance</h2>
+      <div class="choices" id="positions"></div>
+      <div class="fields" id="distBox"></div>
+      <div class="msg" id="setup"></div>
+    </div>
+    <div id="step2" hidden>
+      <h2>Players and colors</h2>
+      <div id="seats"></div>
+      <button id="showStations">Light up the stations</button>
+      <div id="formatBox" hidden>
+        <h2>Players at the same station</h2>
+        <div class="choices" id="formats"></div>
+      </div>
+      <h2>Lights out</h2>
+      <div class="choices" id="outs"></div>
+      <div class="fields" id="outBox"></div>
+      <h2>Light delay</h2>
+      <div class="choices" id="delays"></div>
+      <div class="fields" id="delayBox"></div>
+    </div>
+    <div id="step3" hidden>
+      <h2>Duration</h2>
+      <div class="choices" id="durs"></div>
+      <p class="soft" id="durNote" style="margin-top:10px">Hit count needs lights that turn off with a hit. Change Lights out on page 2 to use it.</p>
+      <div class="fields" id="durBox"></div>
+      <h2>Cycles</h2>
+      <div class="fields" id="cycleBox"></div>
+      <h2>How to start</h2>
+      <div class="choices" id="starts"></div>
+      <label class="check"><input type="checkbox" id="sound" checked> Sounds</label>
+      <div class="msg" id="summary"></div>
+      <form id="sForm" class="card">
+        <label>Save this setup as<input type="text" id="sName" maxlength="40" autocomplete="off"></label>
+        <div class="row" style="margin-top:10px"><button>Save setup</button></div>
+        <ul class="pods" id="setupList" style="margin-top:10px"></ul>
+      </form>
+    </div>
     <div id="startBar"><div>
       <p id="startNote" role="status"></p>
-      <button class="main" id="start">Start</button>
+      <div class="bar"><button id="back">Back</button><button class="main" id="nextStep">Next</button><button class="main" id="start">Start</button></div>
     </div></div>
   </div>
 
@@ -481,16 +518,36 @@ $('useMfr').onclick = () => {
 
 /* ---------- Games ---------- */
 const COLORS = { Green: [0, 255, 40], Blue: [0, 60, 255], Red: [255, 0, 0], Yellow: [255, 190, 0], Pink: [255, 0, 150], White: [255, 255, 255], Orange: [255, 80, 0], Purple: [140, 0, 255], Cyan: [0, 220, 255] };
-const FORMATS = {
-  turns:  { name: 'Take turns', about: 'One player at a time, then a leaderboard.' },
-  versus: { name: 'Head to head', about: 'Play at the same time. Tap only your color.' },
-  first:  { name: 'First to hit', about: 'Everyone gets a light. The fastest tap scores.' },
-};
 const MODES = {
-  random:   { name: 'Random', glyph: '..*.', about: 'One lights up. Tap it, then find the next.' },
-  sequence: { name: 'Sequence', glyph: '1234', about: 'Tap the pods in number order.' },
+  random:   { name: 'Random', glyph: '..*.', about: 'One lights up, then another.' },
+  sequence: { name: 'Sequence', glyph: '1234', about: 'Pods light in number order.' },
   all:      { name: 'All at once', glyph: '****', about: 'Every pod lights. Clear them all.' },
-  reaction: { name: 'Reaction test', glyph: '*', about: 'Wait for the light, then tap fast.' },
+  reaction: { name: 'Reaction test', glyph: '*', about: 'Wait, then tap fast. Fills in test settings.' },
+};
+const FORMATS = {
+  versus: { name: 'Own color', about: 'Everyone taps only their own color.' },
+  first:  { name: 'First to hit', about: 'The fastest tap scores and clears the other lights.' },
+  turns:  { name: 'Take turns' },
+};
+const TOGETHER = { versus: FORMATS.versus, first: FORMATS.first };
+const OUT = {
+  hit:     { name: 'Hit', about: 'Stays on until tapped.' },
+  timeout: { name: 'Timeout', about: 'Goes off by itself. Taps are not scored.' },
+  either:  { name: 'Hit or timeout', about: 'Whichever comes first.' },
+};
+const DELAY = {
+  none:   { name: 'None', about: 'Next light comes right away.' },
+  fixed:  { name: 'Fixed', about: 'Same wait every time.' },
+  random: { name: 'Random', about: 'A surprise wait in a range.' },
+};
+const DURATION = {
+  time:   { name: 'Time', about: 'Ends when time is up.' },
+  hits:   { name: 'Hit count', about: 'Ends at a number of hits.' },
+  either: { name: 'Time or hit count', about: 'Whichever comes first.' },
+};
+const START = {
+  app: { name: 'From the app', about: 'A 3, 2, 1 countdown.' },
+  hit: { name: 'On hit', about: 'Tap any white pod to begin.' },
 };
 const POSITIONS = {
   seated: { name: 'Seated', about: 'Start here',
@@ -503,90 +560,192 @@ const POSITIONS = {
 // Distances in feet. Seated and standing stay within arm reach.
 const FEET = { seated: [0.5, 1, 1.5, 2, 3], standing: [1, 1.5, 2, 3], moving: [4, 5, 6, 8, 10, 12, 15, 20, 25, 30] };
 const distance = () => FEET[opt.position].includes(opt.dist[opt.position]) ? opt.dist[opt.position] : FEET[opt.position][1];
-const FIELDS = {
-  seconds: { label: 'Time', options: [[20, '20 seconds'], [30, '30 seconds'], [45, '45 seconds'], [60, '60 seconds']], modes: ['random'] },
-  rounds:  { label: 'Rounds', options: [[1, '1'], [2, '2'], [3, '3'], [5, '5']], modes: ['sequence', 'all'] },
-  tries:   { label: 'Lights', options: [[5, '5'], [10, '10'], [15, '15']], modes: ['reaction'] },
-  gap:     { label: 'Pause between lights', options: [[200, 'Short'], [600, 'Medium'], [1200, 'Long']], modes: ['random', 'sequence'] },
-  limit:   { label: 'Time to tap each light', options: [[3000, '3 seconds'], [5000, '5 seconds'], [8000, '8 seconds'], [12000, '12 seconds']], modes: ['random', 'sequence', 'reaction'] },
-  color:   { label: 'Color', options: [...Object.keys(COLORS), 'Mix'].map(c => [c, c]), modes: ['random', 'sequence', 'all', 'reaction'] },
-};
+
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const opt = Object.assign({ format: 'turns', mode: 'random', position: 'seated', seconds: 30, rounds: 3, tries: 10, gap: 600, limit: 5000, color: 'Green' }, load('pt.options', {}));
+const DEFAULTS = { mode: 'random', stations: 1, podsPer: 0, playersPer: 1, format: 'versus', position: 'seated', dist: {},
+  out: 'either', timeout: 5, delay: 'fixed', delayFixed: 0.5, delayMin: 1, delayMax: 3, dur: 'time', seconds: 30, hits: 20, cycles: 1, rest: 30, start: 'app' };
+const opt = Object.assign({ slots: [] }, DEFAULTS, load('pt.setup', {}));
 opt.position = 'seated'; // always begin each visit in the gentler position
-opt.dist = Object.assign({}, opt.dist);
+let setups = load('pt.setups', []), step = 1;
 let scores = load('pt.scores', []);
 const people = Object.assign({ players: [], teams: [] }, load('pt.people', {}));
 const playing = () => people.players.filter(p => p.on);
 const teamOf = p => people.teams.find(t => t.id === p.team);
 const colorName = p => p.color || (teamOf(p) || {}).color || 'Green';
 const colorOf = p => COLORS[colorName(p)] || COLORS.Green;
+const readyPods = () => pods.filter(p => p.ready);
+const podsEach = () => opt.podsPer || Math.floor(readyPods().length / opt.stations);
+const single = () => opt.stations * opt.playersPer === 1;
 
-function renderChoices(box, set, key) {
+// Who sits where, one list per station. Empty seats become guests with an unused color.
+function seats() {
+  const out = [];
+  for (let s = 0; s < opt.stations; s++) {
+    const real = [], group = [];
+    for (let j = 0; j < opt.playersPer; j++) {
+      const i = s * opt.playersPer + j, slot = opt.slots[i] || {};
+      real.push(!single() && people.players.find(p => p.id === slot.player) || null); // a lone seat uses the player buttons instead
+    }
+    const used = real.map((p, j) => p ? colorName(p) : (opt.slots[s * opt.playersPer + j] || {}).color).filter(Boolean);
+    for (let j = 0; j < opt.playersPer; j++) {
+      const i = s * opt.playersPer + j;
+      if (real[j]) { group.push(real[j]); continue; }
+      let color = (opt.slots[i] || {}).color;
+      if (!color) { color = Object.keys(COLORS).find(c => !used.includes(c)) || 'Green'; used.push(color); }
+      group.push({ guest: true, name: single() ? 'Guest' : 'Player ' + (i + 1), color });
+    }
+    out.push(group);
+  }
+  return out;
+}
+
+const changed = () => { save('pt.setup', opt); renderGame(); };
+const fill = (id, ...kids) => { $(id).innerHTML = ''; $(id).append(...kids.filter(Boolean)); };
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const num = list => list.map(n => [n, String(n)]);
+const clock = n => n < 60 ? n + (n === 1 ? ' second' : ' seconds') : Math.floor(n / 60) + ' min' + (n % 60 ? ' ' + n % 60 + ' s' : '');
+const QUARTERS = range(1, 40).map(n => [n / 4, (n / 4).toFixed(2).replace(/\.?0+$/, '') + (n === 4 ? ' second' : ' seconds')]);
+
+function field(id, label, options, value, fn) {
+  const l = el('label', label), s = document.createElement('select'); s.id = 'f-' + id;
+  options.forEach(([v, t]) => s.add(new Option(t, v, false, String(v) === String(value))));
+  s.onchange = () => { fn(s.value); changed(); const again = $('f-' + id); if (again) again.focus(); };
+  l.append(s); return l;
+}
+const numField = (id, label, options, key) => field(id, label, options, opt[key], v => { opt[key] = Number(v); });
+const colorField = (id, p, guestSlot) => field(id, 'Color', Object.keys(COLORS).map(c => [c, c]), colorName(p), v => {
+  if (p.guest) opt.slots[guestSlot] = { ...opt.slots[guestSlot], color: v }; else { p.color = v; savePeople(); renderPeople(); }
+});
+
+function renderChoices(box, set, key, off) {
   $(box).innerHTML = '';
   for (const k in set) {
     const b = button('', () => {
       opt[key] = k;
-      if (k === 'moving') opt.limit = Math.max(opt.limit, 8000); // time to get there without rushing
-      save('pt.options', opt); renderGame(); $(box).querySelector('[aria-pressed=true]').focus();
+      if (k === 'moving') opt.timeout = Math.max(opt.timeout, 8); // time to get there without rushing
+      if (k === 'reaction') Object.assign(opt, { out: 'either', timeout: 5, delay: 'random', delayMin: 1, delayMax: 3, dur: 'hits', hits: 10 });
+      changed(); const on = $(box).querySelector('[aria-pressed=true]'); if (on) on.focus();
     });
     if (set[k].glyph) { const g = el('div', null, 'glyph'); g.setAttribute('aria-hidden', 'true'); for (const c of set[k].glyph) g.append(el('i', c === '*' || c === '.' ? '' : c, c === '.' ? '' : 'on')); b.append(g); }
-    const t = document.createElement('b'), s = document.createElement('span');
-    t.textContent = set[k].name; s.textContent = set[k].about; b.append(t, s);
-    b.setAttribute('aria-pressed', opt[key] === k); $(box).append(b);
+    b.append(el('b', set[k].name), el('span', set[k].about));
+    b.disabled = !!off && off(k); b.setAttribute('aria-pressed', opt[key] === k); $(box).append(b);
   }
 }
+
 function renderGame() {
-  renderChoices('modes', MODES, 'mode'); renderChoices('positions', POSITIONS, 'position'); renderChoices('formats', FORMATS, 'format');
-  const who = playing(), together = who.length > 1 && opt.format !== 'turns';
-  $('formatBox').hidden = who.length < 2;
+  if (opt.out === 'timeout') { opt.dur = 'time'; if (opt.format === 'first') opt.format = 'versus'; } // nothing to count without hits
+  if (opt.delayMax < opt.delayMin) opt.delayMax = opt.delayMin;
+  for (const n of [1, 2, 3]) {
+    $('step' + n).hidden = n !== step;
+    const b = $('go' + n); n === step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current');
+  }
+  $('back').hidden = step === 1; $('nextStep').hidden = step === 3; $('start').hidden = step !== 3;
+
+  // Page 1: setup
+  fill('savedBox', setups.length && field('saved', 'My setups', [['', 'Choose a saved setup'], ...setups.map(s => [s.id, s.name])], '', v => {
+    const s = setups.find(x => x.id === v); if (s) Object.assign(opt, JSON.parse(JSON.stringify(s.o)));
+  }));
+  renderChoices('modes', MODES, 'mode');
+  const n = readyPods().length, each = podsEach();
+  fill('stationBox', numField('stations', 'Stations', num(range(1, 6)), 'stations'),
+    numField('podsPer', 'Pods per station', [[0, 'Split evenly (' + Math.floor(n / opt.stations) + ')'], ...num(range(1, 12))], 'podsPer'),
+    numField('playersPer', 'Players per station', num(range(1, 4)), 'playersPer'));
+  renderChoices('positions', POSITIONS, 'position');
+  fill('distBox', field('dist', 'Distance between pods', FEET[opt.position].map(x => [x, x + (x === 1 ? ' foot' : ' feet')]), distance(), v => { opt.dist = { ...opt.dist, [opt.position]: Number(v) }; }));
   $('setup').textContent = POSITIONS[opt.position].text + ' Keep pods off the floor, so there is no deep crouching. Stop if anything hurts.'
-    + (together ? ' Everyone must be able to reach every pod without leaning or bumping. Tap with one hand. If you tap someone else\'s color, they get the credit.' : '');
-  const chips = $('chips'); chips.innerHTML = '';
-  for (const p of people.players) {
-    const b = button('', () => { p.on = !p.on; savePeople(); renderPeople(); document.getElementById('c-' + p.id).focus(); });
-    b.id = 'c-' + p.id; b.className = 'chip'; b.append(dot(p), p.name); b.setAttribute('aria-pressed', !!p.on); chips.append(b);
-  }
-  chips.append(button(people.players.length ? 'Add player' : 'Add players and teams', () => { tab('players'); $('pName').focus(); }));
-  const dl = el('label', opt.mode === 'reaction' ? 'Distance to the pod' : 'Distance between pods'), ds = document.createElement('select'); ds.id = 'f-dist';
-  FEET[opt.position].forEach(n => ds.add(new Option(n + (n === 1 ? ' foot' : ' feet'), n, false, n === distance())));
-  ds.onchange = () => { opt.dist[opt.position] = Number(ds.value); save('pt.options', opt); };
-  dl.append(ds); $('distBox').innerHTML = ''; $('distBox').append(dl);
-  const box = $('fields'); box.innerHTML = '';
-  for (const k in FIELDS) {
-    const f = FIELDS[k]; if (!f.modes.includes(opt.mode) || (k === 'color' && who.length)) continue;
-    const l = document.createElement('label'), s = document.createElement('select');
-    l.textContent = f.label; s.id = 'f-' + k;
-    f.options.forEach(([v, t]) => s.add(new Option(t, v, false, String(v) === String(opt[k]))));
-    s.onchange = () => { opt[k] = k === 'color' ? s.value : Number(s.value); save('pt.options', opt); };
-    l.append(s); box.append(l);
-  }
+    + (opt.stations > 1 ? ' Leave clear space between stations.' : '')
+    + (opt.playersPer > 1 ? ' Players at the same station must be able to reach every pod without bumping.' + (opt.position === 'moving' ? ' Moving players can run into each other, so one player per station is safer.' : '') + ' If you tap someone else\'s color, they get the credit.' : '');
+
+  // Page 2: players, colors and light rules
+  renderSeats(each);
+  $('formatBox').hidden = opt.playersPer < 2;
+  renderChoices('formats', TOGETHER, 'format', k => k === 'first' && opt.out === 'timeout');
+  renderChoices('outs', OUT, 'out');
+  fill('outBox', opt.out !== 'hit' && numField('timeout', 'Light turns off after', QUARTERS, 'timeout'));
+  renderChoices('delays', DELAY, 'delay');
+  fill('delayBox', opt.delay === 'fixed' && numField('delayFixed', 'Time between lights', QUARTERS, 'delayFixed'),
+    opt.delay === 'random' && numField('delayMin', 'Shortest wait', QUARTERS, 'delayMin'),
+    opt.delay === 'random' && numField('delayMax', 'Longest wait', QUARTERS.filter(q => q[0] >= opt.delayMin), 'delayMax'));
+
+  // Page 3: duration
+  renderChoices('durs', DURATION, 'dur', k => k !== 'time' && opt.out === 'timeout');
+  $('durNote').hidden = opt.out !== 'timeout';
+  fill('durBox', opt.dur !== 'hits' && numField('seconds', 'Time', [10, 15, 20, 30, 45, 60, 90, 120, 180, 300].map(x => [x, clock(x)]), 'seconds'),
+    opt.dur !== 'time' && numField('hits', 'Hits per player', num([5, 10, 15, 20, 25, 30, 40, 50, 75, 100]), 'hits'));
+  fill('cycleBox', numField('cycles', 'Cycles', num(range(1, 10)), 'cycles'),
+    opt.cycles > 1 && numField('rest', 'Rest between cycles', [10, 15, 20, 30, 45, 60, 90, 120, 180].map(x => [x, clock(x)]), 'rest'));
+  renderChoices('starts', START, 'start');
+  $('summary').textContent = MODES[opt.mode].name + '. ' + opt.stations + (opt.stations === 1 ? ' station' : ' stations') + ' with ' + each + (each === 1 ? ' pod' : ' pods') + ' and '
+    + opt.playersPer + (opt.playersPer === 1 ? ' player' : ' players') + (opt.stations > 1 ? ' each. ' : '. ') + POSITIONS[opt.position].name + ', ' + distance() + ' ft apart. ' + rulesText(opt) + '.';
   updateStart();
 }
-const readyPods = () => pods.filter(p => p.ready);
+
+const rulesText = o => ['Lights out: ' + OUT[o.out].name.toLowerCase() + (o.out === 'hit' ? '' : ' ' + o.timeout + ' s'),
+  'delay: ' + (o.delay === 'none' ? 'none' : o.delay === 'fixed' ? o.delayFixed + ' s' : o.delayMin + ' to ' + o.delayMax + ' s'),
+  'ends at ' + (o.dur === 'time' ? clock(o.seconds) : o.dur === 'hits' ? o.hits + ' hits' : clock(o.seconds) + ' or ' + o.hits + ' hits'),
+  ...(o.cycles > 1 ? [o.cycles + ' cycles, ' + clock(o.rest) + ' rest'] : [])].join(', ');
+
+function renderSeats(each) {
+  const box = $('seats'), list = readyPods(), groups = seats(); box.innerHTML = '';
+  groups.forEach((group, s) => {
+    const card = el('div', null, 'card'), mine = list.slice(s * each, (s + 1) * each).map(numberOf);
+    card.append(el('h3', 'Station ' + (s + 1)), el('p', mine.length ? 'Pod ' + mine.join(', ') : 'No pods yet', 'soft'));
+    if (single()) {
+      const chips = el('div', null, 'row'), on = playing();
+      for (const p of people.players) {
+        const b = button('', () => { p.on = !p.on; savePeople(); renderGame(); document.getElementById('c-' + p.id).focus(); });
+        b.id = 'c-' + p.id; b.className = 'chip'; b.append(dot(p), p.name); b.setAttribute('aria-pressed', !!p.on); chips.append(b);
+      }
+      chips.append(button(people.players.length ? 'Add player' : 'Add players and teams', () => { tab('players'); $('pName').focus(); }));
+      card.append(chips);
+      for (const p of on.length ? on : group) {
+        const f = el('div', null, 'fields'), l = colorField('color-' + (p.id || 'guest'), p, 0);
+        l.firstChild.textContent = p.name + '\'s color'; f.append(l); card.append(f);
+      }
+      if (on.length > 1) card.append(el('p', on.length + ' players are picked, so they take turns. You see a leaderboard at the end.', 'soft'));
+    } else group.forEach((p, j) => {
+      const i = s * opt.playersPer + j, f = el('div', null, 'fields');
+      f.append(field('seat' + i, 'Player ' + (j + 1), [['', 'Guest'], ...people.players.map(x => [x.id, x.name])], p.guest ? '' : p.id, v => { opt.slots[i] = { player: v }; }), colorField('seatColor' + i, p, i));
+      card.append(f);
+    });
+    box.append(card);
+  });
+}
+
 // Returns what still needs fixing before a game can start, or an empty string.
 function setupProblem() {
-  const n = readyPods().length, who = playing(), k = who.length, together = k > 1 && opt.format !== 'turns';
-  let need = opt.mode === 'reaction' ? 1 : 2;
-  if (together) {
-    if (opt.position === 'moving') return 'Moving games are for Take turns only, so players do not collide.';
-    if (opt.format === 'first' && opt.mode !== 'random') return 'First to hit works with Random. Pick that game, or choose Take turns.';
-    if (opt.mode !== 'random' && opt.mode !== 'all') return 'Head to head works with Random and All at once. Pick one of those, or choose Take turns.';
-    const a = who.find((p, i) => who.findIndex(q => colorName(q) === colorName(p)) < i);
-    if (a) return who.find(q => colorName(q) === colorName(a)).name + ' and ' + a.name + ' are both ' + colorName(a) + '. Give them different colors to play together.';
-    need = opt.mode === 'random' && opt.format === 'versus' ? k + 1 : k;
+  const n = readyPods().length, each = podsEach(), k = opt.playersPer;
+  const need = (opt.mode === 'random' || opt.mode === 'reaction') && k > 1 && opt.format === 'versus' ? k + 1 : k;
+  if (!n) return 'Connect your pods first. Pretend pods work too.';
+  if (opt.mode === 'sequence' && k > 1) return 'Sequence works with one player per station. Change it on page 1.';
+  if (each < need) return 'Each station needs at least ' + need + (need === 1 ? ' pod' : ' pods') + '. Connect more pods or change page 1.';
+  if (each * opt.stations > n) return 'This setup needs ' + each * opt.stations + ' pods, and ' + n + (n === 1 ? ' is' : ' are') + ' ready.';
+  if (single()) return '';
+  const groups = seats(), real = groups.flat().filter(p => !p.guest), twice = real.find((p, i) => real.indexOf(p) < i);
+  if (twice) return twice.name + ' is in two places. Change one on page 2.';
+  for (const g of groups) {
+    const b = g.find((p, i) => g.findIndex(q => colorName(q) === colorName(p)) < i);
+    if (b) return g.find(q => colorName(q) === colorName(b)).name + ' and ' + b.name + ' are both ' + colorName(b) + '. Give them different colors on page 2.';
   }
-  return n < need ? 'Connect at least ' + need + (need > 1 ? ' pods' : ' pod') + ' to play. Pretend pods work too.' : '';
+  return '';
 }
 function updateStart() {
-  const problem = setupProblem(), who = playing();
-  const n = readyPods().length;
+  const problem = setupProblem(), n = readyPods().length;
   $('podPill').textContent = n ? n + (n === 1 ? ' pod' : ' pods') + ' ready' : 'Connect pods';
   $('podPill').classList.toggle('main', !n);
-  $('start').disabled = !!problem || busy;
-  $('startNote').textContent = problem || (who.length ? 'Playing: ' + who.map(p => p.name).join(', ') + '. ' : 'Playing as guest. ')
-    + (readyPods().some(p => p.pretend) ? 'Practice with pretend pods is not saved to scores.' : '');
+  $('start').disabled = $('showStations').disabled = !!problem || busy;
+  $('startNote').textContent = problem || (step === 3 && readyPods().some(p => p.pretend) ? 'Games with pretend pods are not saved.' : '');
+  $('startNote').hidden = !$('startNote').textContent;
+}
+async function showStations() {
+  const each = podsEach(), list = readyPods(), groups = seats(), used = [];
+  if (single() && playing().length) groups[0] = [playing()[0]];
+  $('showStations').disabled = true;
+  groups.forEach((g, s) => list.slice(s * each, (s + 1) * each).forEach((p, i) => { used.push(p); p.set(colorOf(g[i % g.length])).catch(() => {}); }));
+  await sleep(3000);
+  if (!run) for (const p of used) if (p.ready) p.set(OFF).catch(() => {});
+  updateStart();
 }
 
 let audio;
@@ -604,147 +763,151 @@ function beep(freq, len = 0.09) {
 const STOP = Symbol('stop');
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const secs = ms => (ms / 1000).toFixed(2) + ' s';
-
 const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
 
-// A lane is one player's share of a game. Solo games have one lane, head to head has one each.
+// Stations run side by side on their own pods. A lane is one player's share of a station.
 class Run {
-  constructor(list, o, who) {
-    this.pods = list; this.o = o; this.waiters = new Set(); this.inUse = new Set();
-    this.lanes = who.map(player => ({ player, times: [], hits: 0, missed: 0, early: 0, rounds: [] }));
-    this.together = who.length > 1;
+  constructor(list, o, groups) {
+    this.o = o; this.waiters = new Set(); this.inUse = new Set(); this.scored = o.out !== 'timeout';
+    this.stations = groups.map((g, i) => {
+      const st = { n: i + 1, pods: list.slice(i * o.each, (i + 1) * o.each), over: false };
+      st.lanes = g.map(player => ({ player, st, times: [], hits: 0, missed: 0, early: 0, shown: 0, ms: 0, reached: 0, cycles: [] }));
+      return st;
+    });
+    this.lanes = this.stations.flatMap(s => s.lanes); this.pods = this.stations.flatMap(s => s.pods); this.together = this.lanes.length > 1;
   }
-  // One wait primitive: ends on a matching tap, on timeout (null), or when the game stops.
-  wait(ms, match) {
+  // One wait primitive: ends on a matching tap, or null on timeout or when its station finishes. Throws when the game stops.
+  wait(ms, match, st) {
     return new Promise((ok, fail) => {
       if (this.why) return fail(STOP);
-      const w = { match, end: (fn, x) => { clearTimeout(w.t); this.waiters.delete(w); fn(x); }, ok, fail };
-      w.t = setTimeout(() => w.end(ok, null), Math.max(0, ms));
+      if (st && st.over) return ok(null);
+      const w = { st, match, end: (fn, x) => { clearTimeout(w.t); this.waiters.delete(w); fn(x); }, ok, fail };
+      if (ms !== Infinity) w.t = setTimeout(() => w.end(ok, null), Math.max(0, ms));
       this.waiters.add(w);
     });
   }
   tap(pod, t) { for (const w of [...this.waiters]) if (w.match && w.match(pod, t)) w.end(w.ok, { pod, t }); }
   stop(why) { if (this.why) return; this.why = why; for (const w of [...this.waiters]) w.end(w.fail, STOP); }
+  close(st) { st.over = true; st.done = performance.now(); for (const w of [...this.waiters]) if (w.st === st) w.end(w.ok, null); }
 
-  rgb(lane) {
-    if (lane.player) return colorOf(lane.player);
-    const all = Object.values(COLORS);
-    return this.o.color === 'Mix' ? all[Math.random() * all.length | 0] : COLORS[this.o.color] || COLORS.Green;
-  }
-  async light(pod, lane) {
+  async light(pod, c, offOnTap) {
     if (this.why) throw STOP;
-    const c = this.rgb(lane); pod.since = performance.now(); paint(pod, c);
-    try { await pod.set(c, true); } catch { this.stop('lost'); throw STOP; }
+    pod.since = performance.now(); paint(pod, c);
+    try { await pod.set(c, offOnTap); } catch { this.stop('lost'); throw STOP; }
   }
   async dark(pod) { paint(pod, null); try { await pod.set(OFF); } catch {} }
-  // Prefer the pod's own timer, which leaves out Bluetooth delay.
-  took(pod, t) { const wall = performance.now() - pod.since; return t.ms > 0 && t.ms < wall + 250 ? t.ms : wall; }
-  hit(pod, t, lane) { const ms = this.took(pod, t); lane.hits++; lane.times.push(ms); paint(pod, null); beep(880);
+  big(text) { if ($('big').textContent !== String(text)) $('big').textContent = text; }
+  show(lane) { const n = this.scored ? lane.hits : lane.shown; if (lane.chip) lane.chip.textContent = n; else this.big(n); }
+  hit(pod, t, lane) {
+    // Prefer the pod's own timer, which leaves out Bluetooth delay.
+    const wall = performance.now() - pod.since, ms = t.ms > 0 && t.ms < wall + 250 ? t.ms : wall;
+    lane.hits++; lane.now.push(ms); lane.times.push(ms); paint(pod, null); beep(880); this.show(lane);
     const avg = secs(mean(lane.times));
     if (lane.live) lane.live.textContent = avg; else $('sub').textContent = 'Response ' + secs(ms) + '. Average ' + avg + '.';
-    return ms;
+    if (this.o.dur !== 'time' && lane.now.length >= this.o.hits && !lane.st.over) { lane.reached++; this.close(lane.st); }
   }
-  big(text) { if ($('big').textContent !== String(text)) $('big').textContent = text; }
-  count(lane, n) { if (lane.chip) lane.chip.textContent = n; else this.big(n); }
   pick(lane) {
-    const free = this.pods.filter(p => !this.inUse.has(p)), fresh = free.filter(p => p !== lane.last);
-    const from = fresh.length ? fresh : free;
+    const free = lane.st.pods.filter(p => !this.inUse.has(p)), fresh = free.filter(p => p !== lane.last), from = fresh.length ? fresh : free;
     return from.length ? lane.last = from[Math.random() * from.length | 0] : null;
   }
-  async one(pod, limit, lane) {
+  get limit() { return this.o.out === 'hit' ? Infinity : this.o.timeout * 1000; }
+
+  // Light one pod for one player until the lights-out rule is met.
+  async one(lane, pod, end) {
+    const st = lane.st, limit = this.limit, left = end - performance.now(), c = colorOf(lane.player);
     this.inUse.add(pod);
     try {
-      const got = this.wait(limit, (p, t) => p === pod && t.lit);
-      got.catch(() => {});
-      await this.light(pod, lane);
+      if (!this.scored) {
+        await this.light(pod, c, false); lane.shown++; this.show(lane);
+        await this.wait(Math.min(limit, left), null, st); await this.dark(pod); return;
+      }
+      const got = this.wait(Math.min(limit, left), (p, t) => p === pod && t.lit, st); got.catch(() => {});
+      await this.light(pod, c, true);
       const r = await got;
       if (r) return this.hit(pod, r.t, lane);
-      await this.dark(pod); return null;
+      await this.dark(pod);
+      if (!st.over && limit <= left) lane.missed++;
     } finally { this.inUse.delete(pod); }
   }
-  async timed(play) {
-    const end = performance.now() + this.o.seconds * 1000;
-    const tick = setInterval(() => {
-      const s = Math.max(0, Math.ceil((end - performance.now()) / 1000));
-      if (this.together) this.big(s); else $('left').textContent = s + ' s left';
-    }, 200);
-    try { await play(end); } finally { clearInterval(tick); }
+  async pause(st, end) {
+    const o = this.o, from = performance.now();
+    let d = 1000 * (o.delay === 'none' ? 0 : o.delay === 'fixed' ? o.delayFixed : o.delayMin + Math.random() * (o.delayMax - o.delayMin));
+    if (st.pods.length === 1) d = Math.max(d, 250); // lets a lone pod settle so one tap is not read twice
+    const lane = st.lanes.length === 1 && this.scored ? st.lanes[0] : null;
+    await this.wait(Math.min(d, Math.max(0, end - from)), lane && ((p, t) => {
+      if (!t.lit && st.pods.includes(p) && performance.now() - from > 400) { lane.early++; beep(200, 0.2); }
+      return false;
+    }), st);
   }
-  pause(end) { return this.wait(Math.min(this.o.gap, Math.max(0, end - performance.now()))); }
+  on(st, end) { return !st.over && performance.now() < end; }
 
-  random() {
-    return this.timed(end => Promise.all(this.lanes.map(async lane => {
-      while (performance.now() < end) {
-        const pod = this.pick(lane);
-        if (!pod) { await this.wait(50); continue; }
-        const left = end - performance.now();
-        const ms = await this.one(pod, Math.min(this.o.limit, left), lane);
-        if (ms === null && left > this.o.limit) lane.missed++;
-        this.count(lane, lane.hits);
-        await this.pause(end);
-      }
-    })));
-  }
-  // Everyone gets a light at once. The first tap scores and puts out the rest.
-  firstHit() {
-    return this.timed(async end => {
-      while (performance.now() < end) {
-        const spots = shuffle(this.pods), mine = new Map(this.lanes.map((lane, i) => [spots[i], lane]));
-        const got = this.wait(Math.min(this.o.limit, end - performance.now()), (p, t) => t.lit && mine.has(p));
-        got.catch(() => {});
-        await Promise.all([...mine].map(([p, lane]) => this.light(p, lane)));
-        const r = await got;
-        if (r) { const lane = mine.get(r.pod); this.hit(r.pod, r.t, lane); this.count(lane, lane.hits); }
-        await Promise.all([...mine.keys()].filter(p => !r || p !== r.pod).map(p => this.dark(p)));
-        await this.pause(end);
-      }
-    });
-  }
-  async sequence() {
-    const lane = this.lanes[0];
-    for (let r = 0; r < this.o.rounds; r++) {
-      $('left').textContent = 'Round ' + (r + 1) + ' of ' + this.o.rounds;
-      for (const p of this.pods) {
-        this.big('Pod ' + numberOf(p));
-        if (await this.one(p, this.o.limit, lane) === null) lane.missed++;
-        await this.wait(this.o.gap);
-      }
-    }
-  }
-  async all() {
-    const share = Math.floor(this.pods.length / this.lanes.length);
-    for (let r = 0; r < this.o.rounds; r++) {
-      $('left').textContent = 'Round ' + (r + 1) + ' of ' + this.o.rounds;
-      this.big('Ready'); await this.wait(1500);
-      const spots = shuffle(this.pods), cap = (this.o.position === 'moving' ? 12000 : 5000) * share, began = performance.now();
-      this.big('Go!');
-      await Promise.all(this.lanes.map(async (lane, i) => {
-        const mine = spots.slice(i * share, (i + 1) * share), lit = new Set(mine);
-        const done = this.wait(cap, (p, t) => {
-          if (t.lit && lit.delete(p)) { this.hit(p, t, lane); this.count(lane, lit.size || 'Clear!'); }
-          return lit.size === 0;
-        });
-        done.catch(() => {});
-        if (lane.chip) this.count(lane, share);
-        await Promise.all(mine.map(p => this.light(p, lane)));
-        if (await done) lane.rounds.push(performance.now() - began);
-        else { lane.rounds.push(cap); lane.missed += lit.size; await Promise.all([...lit].map(p => this.dark(p))); }
+  async station(st, end) {
+    const mode = this.o.mode;
+    if (mode === 'reaction') await this.pause(st, end);
+    if (mode === 'sequence') {
+      for (let i = 0; this.on(st, end); i++) { await this.one(st.lanes[0], st.pods[i % st.pods.length], end); await this.pause(st, end); }
+    } else if (mode === 'all') {
+      const share = Math.floor(st.pods.length / st.lanes.length), spots = shuffle(st.pods);
+      await Promise.all(st.lanes.map(async (lane, i) => {
+        const mine = spots.slice(i * share, (i + 1) * share);
+        while (this.on(st, end)) { await Promise.all(mine.map(p => this.one(lane, p, end))); await this.pause(st, end); }
       }));
-      await this.wait(1500);
+    } else if (st.lanes.length > 1 && this.o.format === 'first') {
+      while (this.on(st, end)) { await this.race(st, end); await this.pause(st, end); }
+    } else await Promise.all(st.lanes.map(async lane => {
+      while (this.on(st, end)) {
+        const pod = this.pick(lane);
+        if (!pod) { await this.wait(50, null, st); continue; }
+        await this.one(lane, pod, end); await this.pause(st, end);
+      }
+    }));
+  }
+  // Everyone at the station gets a light. The first tap scores and puts out the rest.
+  async race(st, end) {
+    const spots = shuffle(st.pods), mine = new Map(st.lanes.map((lane, i) => [spots[i], lane])), left = end - performance.now();
+    const got = this.wait(Math.min(this.limit, left), (p, t) => t.lit && mine.has(p), st); got.catch(() => {});
+    await Promise.all([...mine].map(([p, lane]) => this.light(p, colorOf(lane.player), true)));
+    const r = await got;
+    if (r) this.hit(r.pod, r.t, mine.get(r.pod));
+    else if (!st.over && this.limit <= left) for (const lane of st.lanes) lane.missed++;
+    await Promise.all([...mine.keys()].filter(p => !r || p !== r.pod).map(p => this.dark(p)));
+  }
+
+  async cycle() {
+    const o = this.o, began = performance.now(), end = o.dur === 'hits' ? Infinity : began + o.seconds * 1000;
+    for (const st of this.stations) st.over = false;
+    for (const lane of this.lanes) { lane.now = []; lane.before = { missed: lane.missed, shown: lane.shown }; }
+    const tick = () => {
+      const t = end === Infinity ? Math.floor((performance.now() - began) / 1000) + ' s' : Math.max(0, Math.ceil((end - performance.now()) / 1000)) + ' s left';
+      if (this.together) this.big(t); else $('left').textContent = t + (o.dur === 'time' ? '' : ', ' + this.lanes[0].now.length + ' of ' + o.hits);
+    };
+    tick(); const timer = setInterval(tick, 200);
+    try { await Promise.all(this.stations.map(st => this.station(st, end))); } finally { clearInterval(timer); }
+    for (const lane of this.lanes) {
+      const ms = (lane.st.over ? lane.st.done : Math.min(performance.now(), end)) - began; lane.ms += ms;
+      lane.cycles.push({ hits: lane.now.length, missed: lane.missed - lane.before.missed, avg: lane.now.length ? Math.round(mean(lane.now)) : null, ms: Math.round(ms) });
     }
   }
-  async reaction() {
-    const lane = this.lanes[0];
-    for (let i = 0; i < this.o.tries; i++) {
-      $('left').textContent = 'Light ' + (i + 1) + ' of ' + this.o.tries;
-      const from = performance.now();
-      // A tap before the light restarts the wait. The first 400 ms ignores bounce from the last hit.
-      while (await this.wait(1200 + Math.random() * 2000, (p, t) => !t.lit && performance.now() - from > 400)) {
-        lane.early++; this.big('Too early'); beep(200, 0.2);
+  async play() {
+    const o = this.o;
+    if (o.start === 'hit') {
+      this.big('Tap to start'); const said = $('sub').textContent; $('sub').textContent = 'Tap any white pod. ' + said;
+      const got = this.wait(Infinity, (p, t) => t.lit && this.pods.includes(p)); got.catch(() => {});
+      await Promise.all(this.pods.map(p => this.light(p, COLORS.White, true)));
+      await got; beep(880, 0.25); this.big('Go!');
+      await Promise.all(this.pods.map(p => this.dark(p))); await this.wait(1000);
+    } else {
+      for (const n of [3, 2, 1]) { this.big(n); beep(440); await this.wait(800); }
+      this.big('Go!'); beep(880, 0.25);
+    }
+    for (let c = 0; c < o.cycles; c++) {
+      if (c) {
+        $('left').textContent = 'Rest'; $('sub').textContent = 'Cycle ' + (c + 1) + ' of ' + o.cycles + ' is next.';
+        for (let s = o.rest; s > 0; s--) { this.big(s); if (s <= 3) beep(440); await this.wait(1000); }
+        this.big('Go!'); beep(880, 0.25);
       }
-      const ms = await this.one(this.pick(lane), this.o.limit, lane);
-      if (ms === null) lane.missed++;
-      this.big(ms === null ? 'Missed' : secs(ms));
+      if (o.cycles > 1) $('right').textContent = 'Cycle ' + (c + 1) + ' of ' + o.cycles;
+      await this.cycle();
     }
   }
 }
@@ -759,38 +922,36 @@ function paint(pod, rgb) {
   b.style.boxShadow = rgb ? '0 0 34px rgb(' + rgb + ')' : '';
 }
 
-// A missed light counts as the full time allowed, so skipping lights never helps an average.
-const scoreOf = (lane, o) => {
-  if (o.mode === 'random') return lane.hits;
-  const v = o.mode === 'all' ? lane.rounds : [...lane.times, ...Array(lane.missed).fill(o.limit)];
-  return v.length ? mean(v) : null;
-};
-const showScore = s => s.score === null ? 'No score' : s.mode === 'random' ? (Number.isInteger(s.score) ? s.score : s.score.toFixed(1)) + ' taps' : secs(s.score);
-const gameKey = (o, n) => JSON.stringify([o.mode, o.position, n, ...Object.keys(FIELDS).filter(k => k !== 'color' && FIELDS[k].modes.includes(o.mode)).map(k => o[k])]);
-const better = (a, b) => a.mode === 'random' ? a.score > b.score : a.score < b.score;
-const counts = s => s.score !== null && (s.mode === 'random' || !s.missed); // a missed light can't set a timed best
+// Timed games rank by hits. Hit-count games rank by finish time. Timeout-only games have no score.
+// Games saved by earlier versions have no kind, so it is worked out from the game.
+const kindOf = s => s.kind || (s.mode === 'random' ? 'hits' : 'time');
+const showScore = s => s.score === null ? 'No score' : kindOf(s) === 'hits' ? (Number.isInteger(s.score) ? s.score : s.score.toFixed(1)) + ' hits' : secs(s.score);
+function compare(a, b) {
+  if (a.score === null || b.score === null) return a.score !== null ? -1 : b.score !== null ? 1 : (b.hits || 0) - (a.hits || 0);
+  return kindOf(a) === 'time' ? a.score - b.score : b.score - a.score || (a.dur === 'either' && b.dur === 'either' ? a.ms - b.ms : 0);
+}
+const better = (a, b) => compare(a, b) < 0;
 
 let session = null;
 function play() {
-  const who = playing();
-  session = { o: { ...opt, dist: distance() }, who, format: who.length > 1 ? opt.format : 'turns', turn: 0, done: [] };
+  const turns = single() ? (playing().length ? playing() : seats()[0]) : null;
+  const o = { ...JSON.parse(JSON.stringify(opt)), dist: distance(), each: podsEach() };
+  session = { o, turns, turn: 0, done: [], groups: turns ? null : seats() };
   nextTurn();
 }
 
 async function nextTurn() {
   if (setupProblem()) return $('close').click();
-  const { o, format, who: all, turn } = session, list = readyPods();
-  const who = !all.length ? [null] : format === 'turns' ? [all[turn]] : all;
-  const me = run = new Run(list, o, who);
+  const { o, turns, turn } = session, groups = turns ? [[turns[turn]]] : session.groups;
+  const list = readyPods().slice(0, o.stations * o.each), me = run = new Run(list, o, groups);
   $('play').hidden = false; $('again').hidden = $('close').hidden = $('next').hidden = true; $('stop').hidden = $('ouch').hidden = false;
   $('left').textContent = ''; $('right').textContent = MODES[o.mode].name; $('board').innerHTML = '';
-  $('sub').textContent = (who.length === 1 && who[0] ? who[0].name + ', you are ' + colorName(who[0]) + '. ' : '') + POSITIONS[o.position].name + '. Both feet flat.';
+  const solo = me.together ? null : me.lanes[0].player;
+  $('sub').textContent = (solo && !solo.guest ? solo.name + ', you are ' + colorName(solo) + '. ' : '') + POSITIONS[o.position].name + (o.position === 'moving' ? '. No hopping.' : '. Both feet flat.');
   $('lanes').innerHTML = '';
   if (me.together) for (const lane of me.lanes) {
-    const d = document.createElement('div'), n = document.createElement('span'); lane.chip = document.createElement('b');
-    n.textContent = lane.player.name; lane.chip.textContent = '0';
-    lane.live = document.createElement('small');
-    d.append(dot(lane.player), n, lane.chip, lane.live); $('lanes').append(d);
+    const d = el('div'); lane.chip = el('b', '0'); lane.live = el('small');
+    d.append(dot(lane.player), el('span', (o.stations > 1 ? 'Station ' + lane.st.n + ': ' : '') + lane.player.name), lane.chip, lane.live); $('lanes').append(d);
   }
   $('lights').innerHTML = ''; $('lights').hidden = false;
   for (const p of list) {
@@ -799,37 +960,39 @@ async function nextTurn() {
   }
   $('stop').focus();
   let lock; try { lock = await navigator.wakeLock.request('screen'); } catch {}
-  try {
-    await Promise.all(list.map(p => me.dark(p)));
-    for (const n of [3, 2, 1]) { me.big(n); beep(440); await me.wait(800); }
-    me.big('Go!'); beep(880, 0.25);
-    await me[format === 'first' ? 'firstHit' : o.mode]();
-  } catch (e) { if (e !== STOP) { console.error(e); me.stop('error'); } }
+  try { await Promise.all(list.map(p => me.dark(p))); await me.play(); }
+  catch (e) { if (e !== STOP) { console.error(e); me.stop('error'); } }
   run = null;
   await Promise.all(list.filter(p => p.ready).map(p => me.dark(p)));
   try { await lock.release(); } catch {}
   finish(me, list);
 }
 
-function makeRecord(lane, list) {
-  const { o, format, who } = session, p = lane.player, team = p && teamOf(p);
-  const setup = gameKey(o, list.length) + '|' + o.dist + 'ft' + (format === 'turns' ? '' : '|' + format + who.length);
-  const s = { at: Date.now(), mode: o.mode, format, position: o.position, dist: o.dist, pods: list.length, setup, key: setup + (p ? '|' + p.id : ''),
-    score: scoreOf(lane, o), hits: lane.hits, missed: lane.missed, early: lane.early, times: lane.times.map(Math.round) };
-  if (p) Object.assign(s, { player: p.id, name: p.name, team: team ? team.name : '' });
-  const old = scores.filter(x => x.key === s.key && counts(x));
-  s.best = counts(s) && old.length > 0 && old.every(x => better(s, x));
+function makeRecord(lane, r) {
+  const { o, turns } = session, p = lane.player, team = teamOf(p), kind = !r.scored ? 'none' : o.dur === 'hits' ? 'time' : 'hits';
+  const format = turns ? (turns.length > 1 ? 'turns' : '') : o.playersPer > 1 ? o.format : '';
+  const rules = rulesText(o), setup = JSON.stringify([o.mode, o.position, o.dist, o.each, o.playersPer, o.playersPer > 1 ? o.format : '', rules]);
+  const s = { at: Date.now(), mode: o.mode, format, position: o.position, dist: o.dist, pods: o.each, rules, dur: o.dur, kind, setup, key: setup + '|' + (p.guest ? '' : p.id),
+    score: kind === 'none' ? null : kind === 'hits' ? lane.hits : lane.reached === o.cycles ? Math.round(lane.ms) : null,
+    hits: lane.hits, missed: lane.missed, early: lane.early, times: lane.times.map(Math.round), ms: Math.round(lane.ms) };
+  if (!p.guest) Object.assign(s, { player: p.id, team: team ? team.name : '' });
+  if (!p.guest || !single()) s.name = p.name;
+  if (o.stations > 1) s.station = lane.st.n;
+  if (o.cycles > 1) s.cycles = lane.cycles;
+  if (kind === 'none') s.shown = lane.shown;
+  const old = scores.filter(x => x.key === s.key && x.score !== null);
+  s.best = s.score !== null && old.length > 0 && old.every(x => better(s, x));
   return s;
 }
 
 function finish(r, list) {
-  const ss = session, o = ss.o, more = ss.format === 'turns' && ss.turn + 1 < ss.who.length;
+  const ss = session, o = ss.o, more = !!ss.turns && ss.turn + 1 < ss.turns.length;
   const practice = list.some(p => p.pretend), rest = ' Rest for a minute before the next game.';
   $('stop').hidden = $('ouch').hidden = true; $('close').hidden = false; $('left').textContent = ''; $('lights').hidden = true;
   $('again').hidden = r.why ? r.why === 'pain' : more; $('again').textContent = r.why ? 'Try again' : 'Play again';
   $('again').onclick = r.why ? nextTurn : play;
   $('next').hidden = !more;
-  if (more) $('next').textContent = 'Next: ' + ss.who[ss.turn + 1].name;
+  if (more) $('next').textContent = 'Next: ' + ss.turns[ss.turn + 1].name;
   if (r.why) {
     const text = {
       pain: ['Good call', 'Sit down and tell a grown-up where it hurts. ' + (more ? 'The next player can still take a turn.' : 'Games are done for now.')],
@@ -839,25 +1002,27 @@ function finish(r, list) {
     }[r.why] || ['Stopped', 'Something went wrong, so this game was not scored.'];
     $('big').textContent = text[0]; $('sub').textContent = text[1];
   } else {
-    const made = r.lanes.map(l => makeRecord(l, list));
+    const made = r.lanes.map(l => makeRecord(l, r));
     ss.done.push(...made);
     if (!practice) { scores = [...made, ...scores].slice(0, 2000); if (!save('pt.scores', scores)) ss.unsaved = true; renderScores(); }
-    if (r.together) {
-      const top = rank(made)[0], tied = made.filter(s => s.score === top.score).length > 1;
-      $('big').textContent = tied ? 'Tie!' : top.name + ' wins!';
-      const bests = practice ? [] : made.filter(s => s.best).map(s => s.name);
+    if (!r.scored) {
+      $('big').textContent = 'Done'; $('sub').textContent = r.lanes.reduce((n, l) => n + l.shown, 0) + ' lights shown.' + (more ? '' : rest);
+    } else if (r.together) {
+      const top = rank(made), tied = compare(top[0], top[1]) === 0;
+      $('big').textContent = tied ? 'Tie!' : top[0].name + ' wins!';
+      const bests = practice ? [] : made.filter(s => s.best && s.player).map(s => s.name);
       $('sub').textContent = (bests.length ? 'New best for ' + bests.join(' and ') + '!' : 'Good game.') + rest;
       $('lanes').innerHTML = '';
     } else {
       const s = made[0], a = avgOf(s);
       $('big').textContent = a === null ? 'Nice try' : secs(a);
       $('sub').textContent = (s.best && !practice ? 'New best! ' : '') + (s.name ? s.name + '\'s' : 'Your') + ' average response time.' + (more ? '' : rest);
-      $('board').append(gameTiles(s)); if (s.times.length) $('board').append(hitTrend(s));
+      $('board').append(gameTiles(s)); if (s.cycles) $('board').append(cycleTable(s)); if (s.times.length) $('board').append(hitTrend(s));
     }
     if (ss.unsaved) $('sub').textContent += ' This browser would not save the score.';
     beep(660, 0.15); setTimeout(() => beep(990, 0.3), 150);
   }
-  if (!more && ss.done.length > 1) leaderboard(ss.done);
+  if (!more && ss.done.length > 1 && r.scored) leaderboard(ss.done);
   (more ? $('next') : $('close')).focus(); renderPods();
 }
 
@@ -871,18 +1036,20 @@ const avgOf = s => s.times && s.times.length ? mean(s.times) : null;
 const fastOf = s => s.times && s.times.length ? Math.min(...s.times) : null;
 const orDash = ms => ms === null ? 'None' : secs(ms);
 const ft = n => n + ' ft';
-const rank = a => [...a].sort((x, y) => x.score === null ? 1 : y.score === null ? -1 : x.mode === 'random' ? y.score - x.score : x.score - y.score);
-const places = list => list.map(s => 1 + list.findIndex(x => x.score === s.score));
+const rank = a => [...a].sort(compare);
+const places = list => list.map(s => 1 + list.findIndex(x => compare(x, s) === 0));
 const when = s => new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const setupText = s => [(MODES[s.mode] || {}).name, s.format && s.format !== 'turns' ? FORMATS[s.format].name : '', (POSITIONS[s.position] || {}).name, s.dist ? ft(s.dist) : '', s.pods + (s.pods === 1 ? ' pod' : ' pods')].filter(Boolean).join(', ');
+const setupText = s => [(MODES[s.mode] || {}).name, s.format && s.format !== 'turns' ? (FORMATS[s.format] || {}).name : '', (POSITIONS[s.position] || {}).name, s.dist ? ft(s.dist) : '', s.pods + (s.pods === 1 ? ' pod' : ' pods'), s.rules].filter(Boolean).join(', ');
 
 function tiles(pairs) {
   const d = el('div', null, 'tiles');
   for (const [label, value] of pairs) { const x = el('div'); x.append(el('b', value), el('span', label)); d.append(x); }
   return d;
 }
-const gameTiles = s => tiles([['Average response', orDash(avgOf(s))], ['Fastest', orDash(fastOf(s))], ['Hits', s.hits ?? 'None'], ['Missed', s.missed],
-  ...(s.mode === 'all' && s.score !== null ? [['Average round', secs(s.score)]] : []), ...(s.early ? [['Too early', s.early]] : [])]);
+const gameTiles = s => tiles(s.kind === 'none' ? [['Lights shown', s.shown]] : [['Average response', orDash(avgOf(s))], ['Fastest', orDash(fastOf(s))], ['Hits', s.hits ?? 'None'], ['Missed', s.missed],
+  ...(s.kind === 'time' ? [['Finish time', s.score === null ? 'Not reached' : secs(s.score)]] : []), ...(s.early ? [['Too early', s.early]] : [])]);
+
+const cycleTable = s => table(['Cycle', 'Hits', 'Missed', 'Average response'], s.cycles.map((c, i) => [i + 1, c.hits, c.missed, orDash(c.avg)]));
 
 // One line, one color: response time in seconds, starting at zero. Touch or hover reads a point.
 function trend(title, values, nameOf) {
@@ -914,13 +1081,13 @@ function trend(title, values, nameOf) {
 const hitTrend = (s, title) => trend(title || 'Response time for each hit', s.times, i => 'Hit ' + (i + 1));
 
 function leaderboard(done) {
-  const list = rank(done), at = places(list), teams = {}, all = done[0].mode === 'all';
-  $('board').append(el('h3', 'Leaderboard'), table(['Place', 'Player', ...(all ? ['Average round'] : []), 'Hits', 'Average response', 'Fastest', 'Missed'],
-    list.map((s, i) => [at[i], s.name, ...(all ? [showScore(s)] : []), s.hits, orDash(avgOf(s)), orDash(fastOf(s)), s.missed])));
+  const list = rank(done), at = places(list), teams = {}, timed = kindOf(done[0]) === 'time', st = done.some(s => s.station);
+  $('board').append(el('h3', 'Leaderboard'), table(['Place', 'Player', ...(st ? ['Station'] : []), ...(timed ? ['Finish time'] : []), 'Hits', 'Average response', 'Fastest', 'Missed'],
+    list.map((s, i) => [at[i], s.name, ...(st ? [s.station] : []), ...(timed ? [s.score === null ? 'Not reached' : secs(s.score)] : []), s.hits, orDash(avgOf(s)), orDash(fastOf(s)), s.missed])));
   for (const s of done) if (s.team && s.score !== null) (teams[s.team] = teams[s.team] || []).push(s.score);
   const names = Object.keys(teams);
   if (names.length > 1) {
-    const tl = rank(names.map(n => ({ mode: done[0].mode, name: n, n: teams[n].length, score: mean(teams[n]) }))), ta = places(tl);
+    const tl = rank(names.map(n => ({ kind: kindOf(done[0]), name: n, n: teams[n].length, score: mean(teams[n]) }))), ta = places(tl);
     $('board').append(el('h3', 'Teams'), table(['Place', 'Team', 'Average per player', 'Players'], tl.map((s, i) => [ta[i], s.name, showScore(s), s.n])));
   }
   for (const s of list) if (s.times.length) $('board').append(hitTrend(s, s.name + ', response time for each hit'));
@@ -967,7 +1134,7 @@ function renderScores() {
     h.append(w, el('b', a === null ? showScore(s) : secs(a))); d.append(h);
     d.addEventListener('toggle', () => {
       if (!d.open || d.dataset.full) return; d.dataset.full = 1;
-      d.append(gameTiles(s));
+      d.append(gameTiles(s)); if (s.cycles) d.append(cycleTable(s));
       if (s.times && s.times.length) d.append(hitTrend(s), el('p', 'Every hit, in seconds: ' + s.times.map(t => (t / 1000).toFixed(2)).join(', '), 'soft'));
       const b = sure('Delete this game', 'Tap again to delete', () => { scores = scores.filter(x => x !== s); save('pt.scores', scores); renderScores(); renderPeople(); });
       b.style.marginBottom = '14px'; d.append(b);
@@ -984,9 +1151,9 @@ function download(list) {
   // A leading quote stops spreadsheets from running a name as a formula.
   const cell = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
   const sec = ms => ms === null ? '' : (ms / 1000).toFixed(3);
-  const rows = [['Date', 'Player', 'Team', 'Game', 'Play style', 'Position', 'Distance (ft)', 'Pods', 'Hits', 'Missed', 'Too early', 'Average response (s)', 'Fastest (s)', 'Average round (s)', 'Every hit (s)'],
+  const rows = [['Date', 'Player', 'Team', 'Game', 'Play style', 'Position', 'Distance (ft)', 'Pods', 'Hits', 'Missed', 'Too early', 'Average response (s)', 'Fastest (s)', 'Finish time (s)', 'Lights shown', 'Station', 'Rules', 'Every hit (s)'],
     ...list.map(s => [new Date(s.at).toLocaleString(), s.name || 'Guest', s.team, (MODES[s.mode] || {}).name, (FORMATS[s.format] || {}).name, (POSITIONS[s.position] || {}).name, s.dist, s.pods, s.hits, s.missed, s.early,
-      sec(avgOf(s)), sec(fastOf(s)), s.mode === 'all' ? sec(s.score) : '', (s.times || []).map(t => (t / 1000).toFixed(3)).join(' ')])];
+      sec(avgOf(s)), sec(fastOf(s)), s.kind === 'time' ? sec(s.score) : '', s.shown, s.station, s.rules, (s.times || []).map(t => (t / 1000).toFixed(3)).join(' ')])];
   const a = document.createElement('a'), url = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
   a.href = url; a.download = 'pod-trainer-scores.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
@@ -1014,14 +1181,10 @@ function fillForm(p) {
 function renderPeople() {
   const ul = $('players'); ul.innerHTML = '';
   for (const p of people.players) {
-    const li = document.createElement('li'), l = document.createElement('label'), c = document.createElement('input'), n = document.createElement('span'), team = teamOf(p);
-    l.className = 'check who'; c.type = 'checkbox'; c.checked = !!p.on; c.setAttribute('aria-label', p.name + ' is playing');
-    c.onchange = () => { p.on = c.checked; savePeople(); renderGame(); };
+    const li = el('li'), n = el('div', null, 'who'), team = teamOf(p);
     const mine = scores.filter(s => s.player === p.id), ms = mine.flatMap(s => s.times || []);
-    n.style.color = 'var(--text)';
-    n.append(p.name, el('small', [colorName(p), team && team.name, mine.length + (mine.length === 1 ? ' game' : ' games'), ms.length && 'average ' + secs(mean(ms))].filter(Boolean).join(', ')));
-    l.append(c, dot(p), n);
-    li.append(l, button('Edit', () => { fillForm(p); $('pName').focus(); }, 'Edit ' + p.name),
+    n.append(dot(p), ' ' + p.name, el('small', [colorName(p), team && team.name, mine.length + (mine.length === 1 ? ' game' : ' games'), ms.length && 'average ' + secs(mean(ms))].filter(Boolean).join(', ')));
+    li.append(n, button('Edit', () => { fillForm(p); $('pName').focus(); }, 'Edit ' + p.name),
       sure('Remove', 'Remove player and scores?', () => {
         people.players = people.players.filter(x => x !== p); savePeople();
         scores = scores.filter(s => s.player !== p.id); save('pt.scores', scores);
@@ -1074,6 +1237,26 @@ for (const b of document.querySelectorAll('nav button')) b.onclick = () => tab(b
 $('podPill').onclick = () => tab('pods');
 tab('train');
 try { navigator.storage.persist().catch(() => {}); } catch {} // ask the browser not to clear saved scores
+
+function goStep(n) { step = n; renderGame(); scrollTo(0, 0); }
+for (const n of [1, 2, 3]) $('go' + n).onclick = () => goStep(n);
+$('back').onclick = () => goStep(step - 1); $('nextStep').onclick = () => goStep(step + 1);
+$('showStations').onclick = showStations;
+function renderSetups() {
+  const ul = $('setupList'); ul.innerHTML = '';
+  for (const s of setups) {
+    const li = el('li'), b = sure('Delete', 'Tap again to delete', () => { setups = setups.filter(x => x !== s); save('pt.setups', setups); renderSetups(); renderGame(); }, 'Delete setup ' + s.name);
+    b.type = 'button'; li.append(el('div', s.name, 'who'), b); ul.append(li);
+  }
+}
+$('sForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('sName').value.trim(); if (!name) return $('sName').focus();
+  const { slots, ...o } = JSON.parse(JSON.stringify(opt));
+  setups = [...setups.filter(s => s.name !== name), { id: newId(), name, o }]; save('pt.setups', setups);
+  $('sName').value = ''; renderSetups(); renderGame();
+};
+renderSetups();
 
 $('start').onclick = play;
 $('next').onclick = () => { session.turn++; nextTurn(); };
