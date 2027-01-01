@@ -84,6 +84,7 @@ summary{cursor:pointer;min-height:44px;padding:8px 0;font-weight:600}
     <div class="row">
       <button class="main" id="add">Connect a pod</button>
       <button id="addSim">Add a pretend pod</button>
+      <button id="release" hidden>Disconnect all</button>
     </div>
     <div id="status" role="status" aria-live="polite"></div>
     <div id="manual" class="msg" hidden>
@@ -98,7 +99,8 @@ summary{cursor:pointer;min-height:44px;padding:8px 0;font-weight:600}
       <summary>Connection help</summary>
       <p>Use Chrome on Android or a laptop. Close the BlazePod app first, because a pod accepts only one connection.</p>
       <p>Chrome has to read each pod's broadcast, which needs a setting. The steps appear at the top of this page until the setting is on.</p>
-      <p>If the pod is not found, tap it to wake it and move closer.</p>
+      <p>If the pod is not found, tap it to wake it and move closer. If that does not work, set it on its charger for a moment and lift it off.</p>
+      <p>Pods need connecting again each time this page is opened or refreshed. Tap Disconnect all before you go back to the BlazePod app.</p>
       <p id="support" class="soft"></p>
     </details>
   </section>
@@ -203,8 +205,17 @@ class RealPod {
   }
   async connect(mfr) {
     mfr = mfr || await this.readBroadcast();
-    try {
+    let timer, late = false;
+    const tooLong = new Promise((_, fail) => { timer = setTimeout(() => { late = true; fail(new Error('It took too long')); }, 20000); });
+    const setup = this.setup(mfr, () => late);
+    setup.catch(() => {});
+    try { await Promise.race([setup, tooLong]); }
+    catch (e) { this.disconnect(); throw e; }
+    finally { clearTimeout(timer); }
+  }
+  async setup(mfr, isLate) {
       const gatt = await this.device.gatt.connect();
+      if (isLate()) return this.disconnect();
       const ch = async ([s, c]) => (await gatt.getPrimaryService(s)).getCharacteristic(c);
       await (await ch(S.auth)).writeValueWithResponse(helloFor(mfr));
       this.color = await ch(S.color);
@@ -213,8 +224,8 @@ class RealPod {
         if (e.target.value.byteLength >= 5) tapped(this, readTap(e.target.value));
       });
       await tap.startNotifications();
+      if (isLate()) return this.disconnect();
       this.ready = true;
-    } catch (e) { this.disconnect(); throw e; }
   }
   // Chrome rejects overlapping writes to one device, so they wait in line.
   set(rgb, offOnTap) {
@@ -243,7 +254,7 @@ class PretendPod {
 
 /* ---------- Pod list ---------- */
 const OFF = [0, 0, 0];
-let pods = [], waitingForId = null, run = null, busy = false;
+let pods = [], waitingForId = null, run = null, busy = false, connecting = null;
 
 function say(text, bad) {
   $('status').innerHTML = '';
@@ -254,14 +265,14 @@ function say(text, bad) {
 const numberOf = p => pods.indexOf(p) + 1;
 
 async function connectPod(pod, mfr) {
-  busy = true; renderPods();
+  busy = true; connecting = pod; renderPods();
   say('Listening for the pod. Tap it if it is asleep.');
   try {
     await pod.connect(mfr);
     if (!pods.includes(pod)) pods.push(pod);
     waitingForId = null; $('manual').hidden = true;
-    say('Pod ' + numberOf(pod) + ' is connected.');
-    blink(pod).catch(() => {});
+    say('Pod ' + numberOf(pod) + ' is connected. Watch for the amber blink.');
+    tryBlink(pod);
   } catch (e) {
     if (e.message === 'NO_ID') {
       waitingForId = pod; $('manual').hidden = false;
@@ -270,13 +281,29 @@ async function connectPod(pod, mfr) {
       say('The pod did not connect. Close the BlazePod app, tap the pod to wake it, and try again. (' + e.message + ')', true);
     }
   }
-  busy = false; renderPods();
+  busy = false; connecting = null; renderPods();
 }
 
 async function blink(pod) {
   for (let i = 0; i < Math.max(1, numberOf(pod)) && !run; i++) {
-    await pod.set([255, 170, 0]); await sleep(220); await pod.set(OFF); await sleep(220);
+    await pod.set([255, 170, 0]); await sleep(500); await pod.set(OFF); await sleep(300);
   }
+}
+function tryBlink(pod) {
+  blink(pod).catch(e => { if (pod.ready) say('Pod ' + numberOf(pod) + ' did not take the light command. Remove it and connect again. (' + e.message + ')', true); });
+}
+
+// Turn lights off, then let go of every pod so another app can use them.
+async function releaseAll() {
+  const mine = pods.filter(p => !p.pretend && p.ready);
+  await Promise.race([Promise.all(mine.map(p => p.set(OFF).catch(() => {}))), sleep(1000)]);
+  mine.forEach(p => p.disconnect());
+  say('All pods are disconnected. The BlazePod app can use them now.');
+  renderPods();
+}
+function letGo() {
+  if (run) run.stop('hidden');
+  for (const p of [...pods, connecting, waitingForId]) if (p && !p.pretend) p.disconnect();
 }
 
 function podLost(pod) {
@@ -293,6 +320,7 @@ function button(text, fn, label) {
 
 function renderPods() {
   $('add').disabled = busy;
+  $('release').hidden = !pods.some(p => !p.pretend && p.ready); $('release').disabled = busy;
   const ul = $('pods'); ul.innerHTML = '';
   pods.forEach((p, i) => {
     const li = document.createElement('li'), who = document.createElement('div'), n = 'pod ' + (i + 1);
@@ -301,7 +329,7 @@ function renderPods() {
     li.append(who);
     if (i) li.append(button('Move up', () => { pods.splice(i - 1, 0, pods.splice(i, 1)[0]); renderPods(); }, 'Move ' + n + ' up'));
     if (!p.ready) { const b = button('Reconnect', () => connectPod(p), 'Reconnect ' + n); b.disabled = busy; li.append(b); }
-    else if (!p.pretend) li.append(button('Blink', () => blink(p).catch(() => {}), 'Blink ' + n));
+    else if (!p.pretend) li.append(button('Blink', () => tryBlink(p), 'Blink ' + n));
     li.append(button('Remove', () => { pods = pods.filter(x => x !== p); p.disconnect(); renderPods(); }, 'Remove ' + n));
     ul.append(li);
   });
@@ -326,6 +354,9 @@ $('add').onclick = async () => {
   connectPod(known || new RealPod(device));
 };
 $('addSim').onclick = () => { if (pods.length < 12) pods.push(new PretendPod()); say(''); renderPods(); };
+$('release').onclick = releaseAll;
+addEventListener('pagehide', letGo);
+addEventListener('pageshow', e => { if (e.persisted) renderPods(); });
 $('useMfr').onclick = () => {
   const id = parseId($('mfr').value);
   if (!id) return say('That ID does not look right. It should be at least 10 characters, using only 0-9 and A-F.', true);
