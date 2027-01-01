@@ -55,6 +55,11 @@ summary{cursor:pointer;min-height:44px;padding:8px 0;font-weight:600}
 #lights button:disabled{opacity:1;cursor:default}
 #play .bottom{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;padding-top:18px}
 #play .bottom button{flex:1 1 150px;max-width:280px;min-height:60px;font-weight:700}
+#lanes,#board{width:100%;max-width:560px;margin:0 auto 16px}
+#lanes{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#lanes div{display:flex;align-items:center;gap:10px;padding:8px 16px;border-radius:12px;background:var(--panel);font-size:20px;overflow-wrap:anywhere}
+#lanes b{font-size:28px;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;flex:none;width:18px;height:18px;border-radius:50%;border:1px solid var(--soft);vertical-align:-3px}
 #ouch{border-color:var(--warn);color:var(--warn)}
 </style>
 </head>
@@ -108,9 +113,38 @@ summary{cursor:pointer;min-height:44px;padding:8px 0;font-weight:600}
     </details>
   </section>
 
+  <section aria-labelledby="h-people">
+    <h2 id="h-people">2. Players and teams</h2>
+    <p class="soft">Check who is playing now, or leave everyone unchecked for a quick game. Use nicknames. They stay in this browser.</p>
+    <ul class="pods" id="players"></ul>
+    <form id="pForm">
+      <div class="fields">
+        <label>Nickname<input type="text" id="pName" maxlength="20" autocomplete="off"></label>
+        <label>Light color<select id="pColor"></select></label>
+        <label>Team<select id="pTeam"></select></label>
+      </div>
+      <div class="row"><button id="pSave">Add player</button><button type="button" id="pCancel" hidden>Cancel</button></div>
+    </form>
+    <details style="margin-top:10px">
+      <summary>Teams</summary>
+      <ul class="pods" id="teams"></ul>
+      <form id="tForm">
+        <div class="fields">
+          <label>Team name<input type="text" id="tName" maxlength="20" autocomplete="off"></label>
+          <label>Team color<select id="tColor"></select></label>
+        </div>
+        <button>Add team</button>
+      </form>
+    </details>
+  </section>
+
   <section aria-labelledby="h-drill">
-    <h2 id="h-drill">2. Pick a game</h2>
+    <h2 id="h-drill">3. Pick a game</h2>
     <div class="choices" id="modes"></div>
+    <div id="formatBox" hidden>
+      <h2>How to play together</h2>
+      <div class="choices" id="formats"></div>
+    </div>
     <h2>Body position</h2>
     <div class="choices" id="positions"></div>
     <div class="msg" id="setup"></div>
@@ -123,7 +157,7 @@ summary{cursor:pointer;min-height:44px;padding:8px 0;font-weight:600}
   </section>
 
   <section aria-labelledby="h-scores">
-    <h2 id="h-scores">3. Scores</h2>
+    <h2 id="h-scores">4. Scores</h2>
     <div id="scores"></div>
   </section>
 
@@ -134,10 +168,13 @@ summary{cursor:pointer;min-height:44px;padding:8px 0;font-weight:600}
   <div class="top"><span id="left"></span><span id="right"></span></div>
   <div id="big" aria-live="polite"></div>
   <div id="sub"></div>
+  <div id="lanes"></div>
+  <div id="board"></div>
   <div id="lights"></div>
   <div class="bottom">
     <button id="ouch">Something hurts</button>
     <button id="stop">Stop</button>
+    <button id="next" class="main" hidden>Next player</button>
     <button id="again" class="main" hidden>Play again</button>
     <button id="close" hidden>Done</button>
   </div>
@@ -399,7 +436,12 @@ $('useMfr').onclick = () => {
 };
 
 /* ---------- Games ---------- */
-const COLORS = { Green: [0, 255, 40], Blue: [0, 60, 255], Red: [255, 0, 0], Yellow: [255, 190, 0], Pink: [255, 0, 150], White: [255, 255, 255] };
+const COLORS = { Green: [0, 255, 40], Blue: [0, 60, 255], Red: [255, 0, 0], Yellow: [255, 190, 0], Pink: [255, 0, 150], White: [255, 255, 255], Orange: [255, 80, 0], Purple: [140, 0, 255], Cyan: [0, 220, 255] };
+const FORMATS = {
+  turns:  { name: 'Take turns', about: 'One player at a time, then a leaderboard.' },
+  versus: { name: 'Head to head', about: 'Play at the same time. Tap only your color.' },
+  first:  { name: 'First to hit', about: 'Everyone gets a light. The fastest tap scores.' },
+};
 const MODES = {
   random:   { name: 'Random', about: 'One lights up. Tap it, then find the next.' },
   sequence: { name: 'Sequence', about: 'Tap the pods in number order.' },
@@ -422,9 +464,14 @@ const FIELDS = {
 };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-const opt = Object.assign({ mode: 'random', position: 'seated', seconds: 30, rounds: 3, tries: 10, gap: 600, limit: 5000, color: 'Green' }, load('pt.options', {}));
+const opt = Object.assign({ format: 'turns', mode: 'random', position: 'seated', seconds: 30, rounds: 3, tries: 10, gap: 600, limit: 5000, color: 'Green' }, load('pt.options', {}));
 opt.position = 'seated'; // always begin each visit in the gentler position
 let scores = load('pt.scores', []);
+const people = Object.assign({ players: [], teams: [] }, load('pt.people', {}));
+const playing = () => people.players.filter(p => p.on);
+const teamOf = p => people.teams.find(t => t.id === p.team);
+const colorName = p => p.color || (teamOf(p) || {}).color || 'Green';
+const colorOf = p => COLORS[colorName(p)] || COLORS.Green;
 
 function renderChoices(box, set, key) {
   $(box).innerHTML = '';
@@ -436,11 +483,14 @@ function renderChoices(box, set, key) {
   }
 }
 function renderGame() {
-  renderChoices('modes', MODES, 'mode'); renderChoices('positions', POSITIONS, 'position');
-  $('setup').textContent = POSITIONS[opt.position].text + ' Keep pods off the floor, so there is no deep crouching. Stop if anything hurts.';
+  renderChoices('modes', MODES, 'mode'); renderChoices('positions', POSITIONS, 'position'); renderChoices('formats', FORMATS, 'format');
+  const who = playing(), together = who.length > 1 && opt.format !== 'turns';
+  $('formatBox').hidden = who.length < 2;
+  $('setup').textContent = POSITIONS[opt.position].text + ' Keep pods off the floor, so there is no deep crouching. Stop if anything hurts.'
+    + (together ? ' Everyone must be able to reach every pod without leaning or bumping. Tap with one hand. If you tap someone else\'s color, they get the credit.' : '');
   const box = $('fields'); box.innerHTML = '';
   for (const k in FIELDS) {
-    const f = FIELDS[k]; if (!f.modes.includes(opt.mode)) continue;
+    const f = FIELDS[k]; if (!f.modes.includes(opt.mode) || (k === 'color' && who.length)) continue;
     const l = document.createElement('label'), s = document.createElement('select');
     l.textContent = f.label; s.id = 'f-' + k;
     f.options.forEach(([v, t]) => s.add(new Option(t, v, false, String(v) === String(opt[k]))));
@@ -450,11 +500,24 @@ function renderGame() {
   updateStart();
 }
 const readyPods = () => pods.filter(p => p.ready);
+// Returns what still needs fixing before a game can start, or an empty string.
+function setupProblem() {
+  const n = readyPods().length, who = playing(), k = who.length, together = k > 1 && opt.format !== 'turns';
+  let need = opt.mode === 'reaction' ? 1 : 2;
+  if (together) {
+    if (opt.format === 'first' && opt.mode !== 'random') return 'First to hit works with Random. Pick that game, or choose Take turns.';
+    if (opt.mode !== 'random' && opt.mode !== 'all') return 'Head to head works with Random and All at once. Pick one of those, or choose Take turns.';
+    const a = who.find((p, i) => who.findIndex(q => colorName(q) === colorName(p)) < i);
+    if (a) return who.find(q => colorName(q) === colorName(a)).name + ' and ' + a.name + ' are both ' + colorName(a) + '. Give them different colors to play together.';
+    need = opt.mode === 'random' && opt.format === 'versus' ? k + 1 : k;
+  }
+  return n < need ? 'Connect at least ' + need + (need > 1 ? ' pods' : ' pod') + ' to play. Pretend pods work too.' : '';
+}
 function updateStart() {
-  const n = readyPods().length, need = opt.mode === 'reaction' ? 1 : 2;
-  $('start').disabled = n < need || busy;
-  $('startNote').textContent = n < need ? 'Connect at least ' + need + (need > 1 ? ' pods' : ' pod') + ' to play. Pretend pods work too.'
-    : readyPods().some(p => p.pretend) ? 'Practice with pretend pods is not saved to scores.' : '';
+  const problem = setupProblem(), who = playing();
+  $('start').disabled = !!problem || busy;
+  $('startNote').textContent = problem || (who.length ? 'Playing: ' + who.map(p => p.name).join(', ') + '. ' : '')
+    + (readyPods().some(p => p.pretend) ? 'Practice with pretend pods is not saved to scores.' : '');
 }
 
 let audio;
@@ -473,10 +536,14 @@ const STOP = Symbol('stop');
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const secs = ms => (ms / 1000).toFixed(2) + ' s';
 
+const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+
+// A lane is one player's share of a game. Solo games have one lane, head to head has one each.
 class Run {
-  constructor(list, o) {
-    this.pods = list; this.o = o; this.waiters = new Set();
-    this.times = []; this.hits = 0; this.missed = 0; this.early = 0; this.rounds = [];
+  constructor(list, o, who) {
+    this.pods = list; this.o = o; this.waiters = new Set(); this.inUse = new Set();
+    this.lanes = who.map(player => ({ player, times: [], hits: 0, missed: 0, early: 0, rounds: [] }));
+    this.together = who.length > 1;
   }
   // One wait primitive: ends on a matching tap, on timeout (null), or when the game stops.
   wait(ms, match) {
@@ -490,79 +557,121 @@ class Run {
   tap(pod, t) { for (const w of [...this.waiters]) if (w.match && w.match(pod, t)) w.end(w.ok, { pod, t }); }
   stop(why) { if (this.why) return; this.why = why; for (const w of [...this.waiters]) w.end(w.fail, STOP); }
 
-  rgb() { const all = Object.values(COLORS); return this.o.color === 'Mix' ? all[Math.random() * all.length | 0] : COLORS[this.o.color]; }
-  async light(pod) {
-    const c = this.rgb(); pod.since = performance.now(); paint(pod, c);
+  rgb(lane) {
+    if (lane.player) return colorOf(lane.player);
+    const all = Object.values(COLORS);
+    return this.o.color === 'Mix' ? all[Math.random() * all.length | 0] : COLORS[this.o.color] || COLORS.Green;
+  }
+  async light(pod, lane) {
+    if (this.why) throw STOP;
+    const c = this.rgb(lane); pod.since = performance.now(); paint(pod, c);
     try { await pod.set(c, true); } catch { this.stop('lost'); throw STOP; }
   }
   async dark(pod) { paint(pod, null); try { await pod.set(OFF); } catch {} }
   // Prefer the pod's own timer, which leaves out Bluetooth delay.
   took(pod, t) { const wall = performance.now() - pod.since; return t.ms > 0 && t.ms < wall + 250 ? t.ms : wall; }
-  hit(pod, t) { const ms = this.took(pod, t); this.hits++; this.times.push(ms); paint(pod, null); beep(880); return ms; }
-  pick() {
-    const c = this.pods.length > 1 ? this.pods.filter(p => p !== this.last) : this.pods;
-    return this.last = c[Math.random() * c.length | 0];
+  hit(pod, t, lane) { const ms = this.took(pod, t); lane.hits++; lane.times.push(ms); paint(pod, null); beep(880); return ms; }
+  big(text) { if ($('big').textContent !== String(text)) $('big').textContent = text; }
+  count(lane, n) { if (lane.chip) lane.chip.textContent = n; else this.big(n); }
+  pick(lane) {
+    const free = this.pods.filter(p => !this.inUse.has(p)), fresh = free.filter(p => p !== lane.last);
+    const from = fresh.length ? fresh : free;
+    return from.length ? lane.last = from[Math.random() * from.length | 0] : null;
   }
-  async one(pod, limit) {
-    const got = this.wait(limit, (p, t) => p === pod && t.lit);
-    got.catch(() => {});
-    await this.light(pod);
-    const r = await got;
-    if (r) return this.hit(pod, r.t);
-    await this.dark(pod); return null;
-  }
-
-  async random() {
-    const end = performance.now() + this.o.seconds * 1000;
-    const tick = setInterval(() => { $('left').textContent = Math.max(0, Math.ceil((end - performance.now()) / 1000)) + ' s left'; }, 200);
+  async one(pod, limit, lane) {
+    this.inUse.add(pod);
     try {
+      const got = this.wait(limit, (p, t) => p === pod && t.lit);
+      got.catch(() => {});
+      await this.light(pod, lane);
+      const r = await got;
+      if (r) return this.hit(pod, r.t, lane);
+      await this.dark(pod); return null;
+    } finally { this.inUse.delete(pod); }
+  }
+  async timed(play) {
+    const end = performance.now() + this.o.seconds * 1000;
+    const tick = setInterval(() => {
+      const s = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+      if (this.together) this.big(s); else $('left').textContent = s + ' s left';
+    }, 200);
+    try { await play(end); } finally { clearInterval(tick); }
+  }
+  pause(end) { return this.wait(Math.min(this.o.gap, Math.max(0, end - performance.now()))); }
+
+  random() {
+    return this.timed(end => Promise.all(this.lanes.map(async lane => {
       while (performance.now() < end) {
+        const pod = this.pick(lane);
+        if (!pod) { await this.wait(50); continue; }
         const left = end - performance.now();
-        const ms = await this.one(this.pick(), Math.min(this.o.limit, left));
-        if (ms === null && left > this.o.limit) this.missed++;
-        $('big').textContent = this.hits;
-        await this.wait(Math.min(this.o.gap, Math.max(0, end - performance.now())));
+        const ms = await this.one(pod, Math.min(this.o.limit, left), lane);
+        if (ms === null && left > this.o.limit) lane.missed++;
+        this.count(lane, lane.hits);
+        await this.pause(end);
       }
-    } finally { clearInterval(tick); }
+    })));
+  }
+  // Everyone gets a light at once. The first tap scores and puts out the rest.
+  firstHit() {
+    return this.timed(async end => {
+      while (performance.now() < end) {
+        const spots = shuffle(this.pods), mine = new Map(this.lanes.map((lane, i) => [spots[i], lane]));
+        const got = this.wait(Math.min(this.o.limit, end - performance.now()), (p, t) => t.lit && mine.has(p));
+        got.catch(() => {});
+        await Promise.all([...mine].map(([p, lane]) => this.light(p, lane)));
+        const r = await got;
+        if (r) { const lane = mine.get(r.pod); this.hit(r.pod, r.t, lane); this.count(lane, lane.hits); }
+        await Promise.all([...mine.keys()].filter(p => !r || p !== r.pod).map(p => this.dark(p)));
+        await this.pause(end);
+      }
+    });
   }
   async sequence() {
+    const lane = this.lanes[0];
     for (let r = 0; r < this.o.rounds; r++) {
       $('left').textContent = 'Round ' + (r + 1) + ' of ' + this.o.rounds;
       for (const p of this.pods) {
-        $('big').textContent = 'Pod ' + numberOf(p);
-        if (await this.one(p, this.o.limit) === null) this.missed++;
+        this.big('Pod ' + numberOf(p));
+        if (await this.one(p, this.o.limit, lane) === null) lane.missed++;
         await this.wait(this.o.gap);
       }
     }
   }
   async all() {
+    const share = Math.floor(this.pods.length / this.lanes.length);
     for (let r = 0; r < this.o.rounds; r++) {
       $('left').textContent = 'Round ' + (r + 1) + ' of ' + this.o.rounds;
-      $('big').textContent = 'Ready'; await this.wait(1500);
-      const lit = new Set(this.pods), began = performance.now(), cap = 5000 * this.pods.length;
-      const done = this.wait(cap, (p, t) => {
-        if (t.lit && lit.delete(p)) { this.hit(p, t); $('big').textContent = lit.size || 'Clear!'; }
-        return lit.size === 0;
-      });
-      done.catch(() => {});
-      $('big').textContent = 'Go!';
-      await Promise.all(this.pods.map(p => this.light(p)));
-      if (await done) this.rounds.push(performance.now() - began);
-      else { this.missed += lit.size; await Promise.all([...lit].map(p => this.dark(p))); }
+      this.big('Ready'); await this.wait(1500);
+      const spots = shuffle(this.pods), cap = 5000 * share, began = performance.now();
+      this.big('Go!');
+      await Promise.all(this.lanes.map(async (lane, i) => {
+        const mine = spots.slice(i * share, (i + 1) * share), lit = new Set(mine);
+        const done = this.wait(cap, (p, t) => {
+          if (t.lit && lit.delete(p)) { this.hit(p, t, lane); this.count(lane, lit.size || 'Clear!'); }
+          return lit.size === 0;
+        });
+        done.catch(() => {});
+        if (lane.chip) this.count(lane, share);
+        await Promise.all(mine.map(p => this.light(p, lane)));
+        if (await done) lane.rounds.push(performance.now() - began);
+        else { lane.rounds.push(cap); lane.missed += lit.size; await Promise.all([...lit].map(p => this.dark(p))); }
+      }));
       await this.wait(1500);
     }
   }
   async reaction() {
+    const lane = this.lanes[0];
     for (let i = 0; i < this.o.tries; i++) {
       $('left').textContent = 'Light ' + (i + 1) + ' of ' + this.o.tries;
       const from = performance.now();
       // A tap before the light restarts the wait. The first 400 ms ignores bounce from the last hit.
       while (await this.wait(1200 + Math.random() * 2000, (p, t) => !t.lit && performance.now() - from > 400)) {
-        this.early++; $('big').textContent = 'Too early'; beep(200, 0.2);
+        lane.early++; this.big('Too early'); beep(200, 0.2);
       }
-      const ms = await this.one(this.pick(), this.o.limit);
-      if (ms === null) this.missed++;
-      $('big').textContent = ms === null ? 'Missed' : secs(ms);
+      const ms = await this.one(this.pick(lane), this.o.limit, lane);
+      if (ms === null) lane.missed++;
+      this.big(ms === null ? 'Missed' : secs(ms));
     }
   }
 }
@@ -577,22 +686,39 @@ function paint(pod, rgb) {
   b.style.boxShadow = rgb ? '0 0 34px rgb(' + rgb + ')' : '';
 }
 
-const scoreOf = (r, o) => o.mode === 'random' ? r.hits
-  : o.mode === 'reaction' ? (r.times.length ? mean(r.times) : null)
-  : o.mode === 'all' ? (r.rounds.length ? mean(r.rounds) : null)
-  : (r.times.length ? mean(r.times) : null);
-const showScore = s => s.score === null ? 'No score' : s.mode === 'random' ? s.score + ' taps' : secs(s.score);
+// A missed light counts as the full time allowed, so skipping lights never helps an average.
+const scoreOf = (lane, o) => {
+  if (o.mode === 'random') return lane.hits;
+  const v = o.mode === 'all' ? lane.rounds : [...lane.times, ...Array(lane.missed).fill(o.limit)];
+  return v.length ? mean(v) : null;
+};
+const showScore = s => s.score === null ? 'No score' : s.mode === 'random' ? (Number.isInteger(s.score) ? s.score : s.score.toFixed(1)) + ' taps' : secs(s.score);
 const scoreLabel = { random: 'taps', sequence: 'average tap', all: 'average round', reaction: 'average reaction' };
 const gameKey = (o, n) => JSON.stringify([o.mode, o.position, n, ...Object.keys(FIELDS).filter(k => k !== 'color' && FIELDS[k].modes.includes(o.mode)).map(k => o[k])]);
 const better = (a, b) => a.mode === 'random' ? a.score > b.score : a.score < b.score;
 const counts = s => s.score !== null && (s.mode === 'random' || !s.missed); // a missed light can't set a timed best
 
-async function play() {
-  const list = readyPods(), o = { ...opt };
-  const me = run = new Run(list, o);
-  $('play').hidden = false; $('again').hidden = $('close').hidden = true; $('stop').hidden = $('ouch').hidden = false;
-  $('left').textContent = ''; $('right').textContent = MODES[o.mode].name;
-  $('sub').textContent = POSITIONS[o.position].name + '. Both feet flat.';
+let session = null;
+function play() {
+  const who = playing();
+  session = { o: { ...opt }, who, format: who.length > 1 ? opt.format : 'turns', turn: 0, done: [] };
+  nextTurn();
+}
+
+async function nextTurn() {
+  if (setupProblem()) return $('close').click();
+  const { o, format, who: all, turn } = session, list = readyPods();
+  const who = !all.length ? [null] : format === 'turns' ? [all[turn]] : all;
+  const me = run = new Run(list, o, who);
+  $('play').hidden = false; $('again').hidden = $('close').hidden = $('next').hidden = true; $('stop').hidden = $('ouch').hidden = false;
+  $('left').textContent = ''; $('right').textContent = MODES[o.mode].name; $('board').innerHTML = '';
+  $('sub').textContent = (who.length === 1 && who[0] ? who[0].name + ', you are ' + colorName(who[0]) + '. ' : '') + POSITIONS[o.position].name + '. Both feet flat.';
+  $('lanes').innerHTML = '';
+  if (me.together) for (const lane of me.lanes) {
+    const d = document.createElement('div'), n = document.createElement('span'); lane.chip = document.createElement('b');
+    n.textContent = lane.player.name; lane.chip.textContent = '0';
+    d.append(dot(lane.player), n, lane.chip); $('lanes').append(d);
+  }
   $('lights').innerHTML = '';
   for (const p of list) {
     p.dot = button(String(numberOf(p)), () => p.press && p.press(), 'Pod ' + numberOf(p));
@@ -602,67 +728,175 @@ async function play() {
   let lock; try { lock = await navigator.wakeLock.request('screen'); } catch {}
   try {
     await Promise.all(list.map(p => me.dark(p)));
-    for (const n of [3, 2, 1]) { $('big').textContent = n; beep(440); await me.wait(800); }
-    $('big').textContent = 'Go!'; beep(880, 0.25);
-    await me[o.mode]();
-  } catch (e) { if (e !== STOP) { console.error(e); me.why = 'error'; } }
+    for (const n of [3, 2, 1]) { me.big(n); beep(440); await me.wait(800); }
+    me.big('Go!'); beep(880, 0.25);
+    await me[format === 'first' ? 'firstHit' : o.mode]();
+  } catch (e) { if (e !== STOP) { console.error(e); me.stop('error'); } }
   run = null;
   await Promise.all(list.filter(p => p.ready).map(p => me.dark(p)));
   try { await lock.release(); } catch {}
-  finish(me, list, o);
+  finish(me, list);
 }
 
-function finish(r, list, o) {
-  $('stop').hidden = $('ouch').hidden = true; $('close').hidden = false; $('again').hidden = r.why === 'pain';
-  $('left').textContent = '';
+function makeRecord(lane, list) {
+  const { o, format, who } = session, p = lane.player, team = p && teamOf(p);
+  const s = { at: Date.now(), mode: o.mode, position: o.position, pods: list.length,
+    key: gameKey(o, list.length) + (p ? '|' + p.id : '') + (format === 'turns' ? '' : '|' + format + who.length),
+    score: scoreOf(lane, o), missed: lane.missed, early: lane.early };
+  if (p) Object.assign(s, { player: p.id, name: p.name, team: team ? team.name : '' });
+  const old = scores.filter(x => x.key === s.key && counts(x));
+  s.best = counts(s) && old.length > 0 && old.every(x => better(s, x));
+  return s;
+}
+
+function finish(r, list) {
+  const ss = session, o = ss.o, more = ss.format === 'turns' && ss.turn + 1 < ss.who.length;
+  const practice = list.some(p => p.pretend), rest = ' Rest for a minute before the next game.';
+  $('stop').hidden = $('ouch').hidden = true; $('close').hidden = false; $('left').textContent = '';
+  $('again').hidden = r.why ? r.why === 'pain' : more; $('again').textContent = r.why ? 'Try again' : 'Play again';
+  $('again').onclick = r.why ? nextTurn : play;
+  $('next').hidden = !more;
+  if (more) $('next').textContent = 'Next: ' + ss.who[ss.turn + 1].name;
   if (r.why) {
     const text = {
-      pain: ['Good call', 'Sit down and tell a grown-up where it hurts. Games are done for now.'],
-      lost: ['Pod lost', 'A pod disconnected, so this game was not scored. Reconnect it and try again.'],
+      pain: ['Good call', 'Sit down and tell a grown-up where it hurts. ' + (more ? 'The next player can still take a turn.' : 'Games are done for now.')],
+      lost: ['Pod lost', 'A pod disconnected, so this game was not scored. Tap Done, reconnect it and try again.'],
       hidden: ['Paused', 'The page went into the background, so this game was not scored.'],
       user: ['Stopped', 'This game was not scored.'],
     }[r.why] || ['Stopped', 'Something went wrong, so this game was not scored.'];
     $('big').textContent = text[0]; $('sub').textContent = text[1];
   } else {
-    const s = { at: Date.now(), mode: o.mode, position: o.position, pods: list.length, key: gameKey(o, list.length), score: scoreOf(r, o), missed: r.missed, early: r.early };
-    const old = scores.filter(x => x.key === s.key && counts(x));
-    const best = counts(s) && old.length > 0 && old.every(x => better(s, x));
-    const practice = list.some(p => p.pretend);
-    if (!practice) { scores = [s, ...scores].slice(0, 200); save('pt.scores', scores); renderScores(); }
-    $('big').textContent = s.score === null ? 'Nice try' : o.mode === 'random' ? s.score : secs(s.score);
-    const bits = [];
-    if (s.score !== null) bits.push(scoreLabel[o.mode]);
-    if (r.times.length) bits.push('fastest tap ' + secs(Math.min(...r.times)));
-    if (r.missed) bits.push(r.missed + ' missed');
-    if (r.early) bits.push(r.early + ' early');
-    $('sub').textContent = (best && !practice ? 'New best! ' : '') + bits.join(', ') + '. Rest for a minute before the next game.';
+    const made = r.lanes.map(l => makeRecord(l, list));
+    ss.done.push(...made);
+    if (!practice) { scores = [...made, ...scores].slice(0, 1000); save('pt.scores', scores); renderScores(); }
+    if (r.together) {
+      const top = rank(made)[0], tied = made.filter(s => s.score === top.score).length > 1;
+      $('big').textContent = tied ? 'Tie!' : top.name + ' wins!';
+      const bests = practice ? [] : made.filter(s => s.best).map(s => s.name);
+      $('sub').textContent = (bests.length ? 'New best for ' + bests.join(' and ') + '!' : 'Good game.') + rest;
+      $('lanes').innerHTML = '';
+    } else {
+      const s = made[0], lane = r.lanes[0], bits = [];
+      $('big').textContent = s.score === null ? 'Nice try' : o.mode === 'random' ? s.score : secs(s.score);
+      if (s.score !== null) bits.push(scoreLabel[o.mode]);
+      if (lane.times.length) bits.push('fastest tap ' + secs(Math.min(...lane.times)));
+      if (s.missed) bits.push(s.missed + ' missed');
+      if (s.early) bits.push(s.early + ' early');
+      $('sub').textContent = (s.name ? s.name + ': ' : '') + (s.best && !practice ? 'New best! ' : '') + bits.join(', ') + '.' + (more ? '' : rest);
+    }
     beep(660, 0.15); setTimeout(() => beep(990, 0.3), 150);
   }
-  $('close').focus(); renderPods();
+  if (!more && ss.done.length > 1) leaderboard(ss.done);
+  (more ? $('next') : $('close')).focus(); renderPods();
 }
 
+const rank = a => [...a].sort((x, y) => x.score === null ? 1 : y.score === null ? -1 : x.mode === 'random' ? y.score - x.score : x.score - y.score);
+function table(head, rows) {
+  const wrap = document.createElement('div'), t = document.createElement('table'); wrap.className = 'tablewrap';
+  const row = (cells, tag) => { const tr = t.insertRow(); cells.forEach(c => { const x = document.createElement(tag); x.textContent = c; tr.append(x); }); };
+  row(head, 'th'); rows.forEach(c => row(c, 'td')); wrap.append(t); return wrap;
+}
+const places = list => list.map(s => 1 + list.findIndex(x => x.score === s.score));
+function leaderboard(done) {
+  const list = rank(done), at = places(list), teams = {};
+  $('board').append(table(['Place', 'Player', 'Score', 'Missed'], list.map((s, i) => [at[i], s.name, showScore(s), s.missed])));
+  for (const s of done) if (s.team && s.score !== null) (teams[s.team] = teams[s.team] || []).push(s.score);
+  const names = Object.keys(teams);
+  if (names.length < 2) return;
+  const tl = rank(names.map(n => ({ mode: done[0].mode, name: n, n: teams[n].length, score: mean(teams[n]) }))), ta = places(tl);
+  $('board').append(table(['Place', 'Team', 'Average per player', 'Players'], tl.map((s, i) => [ta[i], s.name, showScore(s), s.n])));
+}
+
+let scoreFilter = '';
 function renderScores() {
   const box = $('scores'); box.innerHTML = '';
   if (!scores.length) { box.innerHTML = '<p class="soft">Finished games with real pods show up here.</p>'; return; }
-  const wrap = document.createElement('div'), t = document.createElement('table'); wrap.className = 'tablewrap';
-  const row = (cells, tag) => { const tr = t.insertRow(); cells.forEach(c => { const x = document.createElement(tag); x.textContent = c; tr.append(x); }); };
-  row(['When', 'Game', 'Position', 'Pods', 'Score', 'Missed', 'Early'], 'th');
-  scores.slice(0, 20).forEach(s => row([
+  if (people.players.length) {
+    const l = document.createElement('label'), sel = document.createElement('select'); l.textContent = 'Show';
+    sel.add(new Option('Everyone', '')); people.players.forEach(p => sel.add(new Option(p.name, p.id, false, p.id === scoreFilter)));
+    sel.onchange = () => { scoreFilter = sel.value; renderScores(); }; l.append(sel); l.style.maxWidth = '260px'; l.style.marginBottom = '12px'; box.append(l);
+  }
+  const list = scores.filter(s => !scoreFilter || s.player === scoreFilter);
+  if (!list.length) { const p = document.createElement('p'); p.className = 'soft'; p.textContent = 'No scores for this player yet.'; box.append(p); return; }
+  box.append(table(['When', 'Player', 'Team', 'Game', 'Position', 'Pods', 'Score', 'Missed', 'Early'], list.slice(0, 30).map(s => [
     new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
-    (MODES[s.mode] || {}).name, (POSITIONS[s.position] || {}).name, s.pods, showScore(s), s.missed, s.early], 'td'));
-  wrap.append(t);
-  box.append(wrap, document.createElement('br'), button('Clear scores', e => {
-    if (e.target.dataset.sure) { scores = []; save('pt.scores', scores); renderScores(); }
-    else { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to erase all scores'; }
-  }));
+    s.name || 'Guest', s.team || '', (MODES[s.mode] || {}).name, (POSITIONS[s.position] || {}).name, s.pods, showScore(s), s.missed, s.early])),
+    document.createElement('br'), sure('Clear all scores', 'Tap again to erase everyone\'s scores', () => { scores = []; save('pt.scores', scores); renderScores(); }));
+}
+function sure(text, ask, fn, label) {
+  return button(text, e => { if (e.target.dataset.sure) fn(); else { e.target.dataset.sure = 1; e.target.textContent = ask; e.target.removeAttribute('aria-label'); } }, label);
 }
 
-$('start').onclick = play; $('again').onclick = () => readyPods().length >= (opt.mode === 'reaction' ? 1 : 2) ? play() : $('close').click();
+/* ---------- Players and teams ---------- */
+const savePeople = () => save('pt.people', people);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function dot(p) { const d = document.createElement('i'); d.className = 'dot'; d.style.background = 'rgb(' + colorOf(p) + ')'; return d; }
+let editing = null;
+
+function fillForm(p) {
+  editing = p || null;
+  $('pName').value = p ? p.name : '';
+  const c = $('pColor'), t = $('pTeam'); c.innerHTML = ''; t.innerHTML = '';
+  c.add(new Option('Use team color', '')); Object.keys(COLORS).forEach(n => c.add(new Option(n, n)));
+  t.add(new Option('No team', '')); people.teams.forEach(x => t.add(new Option(x.name, x.id)));
+  const used = people.players.map(colorName);
+  c.value = p ? p.color : Object.keys(COLORS).find(n => !used.includes(n)) || 'Green';
+  t.value = p && teamOf(p) ? p.team : '';
+  $('pSave').textContent = p ? 'Save player' : 'Add player'; $('pCancel').hidden = !p;
+}
+function renderPeople() {
+  const ul = $('players'); ul.innerHTML = '';
+  for (const p of people.players) {
+    const li = document.createElement('li'), l = document.createElement('label'), c = document.createElement('input'), n = document.createElement('span'), team = teamOf(p);
+    l.className = 'check who'; c.type = 'checkbox'; c.checked = !!p.on;
+    c.onchange = () => { p.on = c.checked; savePeople(); renderGame(); };
+    n.textContent = p.name + ' (' + colorName(p) + (team ? ', ' + team.name : '') + ')'; n.style.color = 'var(--text)';
+    l.append(c, dot(p), n);
+    li.append(l, button('Edit', () => { fillForm(p); $('pName').focus(); }, 'Edit ' + p.name),
+      sure('Remove', 'Remove player and scores?', () => {
+        people.players = people.players.filter(x => x !== p); savePeople();
+        scores = scores.filter(s => s.player !== p.id); save('pt.scores', scores);
+        if (scoreFilter === p.id) scoreFilter = '';
+        renderPeople();
+      }, 'Remove ' + p.name));
+    ul.append(li);
+  }
+  const tl = $('teams'); tl.innerHTML = '';
+  for (const t of people.teams) {
+    const li = document.createElement('li'), n = document.createElement('div'); n.className = 'who';
+    n.append(dot({ color: t.color }), ' ' + t.name + ' (' + t.color + ')');
+    li.append(n, sure('Remove', 'Remove team?', () => {
+      people.players.filter(p => p.team === t.id).forEach(p => { if (!p.color) p.color = t.color; p.team = ''; });
+      people.teams = people.teams.filter(x => x !== t); savePeople(); renderPeople();
+    }, 'Remove team ' + t.name));
+    tl.append(li);
+  }
+  fillForm(); renderGame(); renderScores();
+}
+$('pForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('pName').value.trim(); if (!name) return $('pName').focus();
+  const d = { name, color: $('pColor').value, team: $('pTeam').value };
+  if (!d.color && !d.team) d.color = 'Green';
+  if (editing) Object.assign(editing, d); else people.players.push({ id: newId(), on: true, ...d });
+  savePeople(); renderPeople();
+};
+$('pCancel').onclick = () => fillForm();
+Object.keys(COLORS).forEach(n => $('tColor').add(new Option(n, n)));
+$('tForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('tName').value.trim(); if (!name) return $('tName').focus();
+  people.teams.push({ id: newId(), name, color: $('tColor').value });
+  $('tName').value = ''; savePeople(); renderPeople();
+};
+
+$('start').onclick = play;
+$('next').onclick = () => { session.turn++; nextTurn(); };
 $('stop').onclick = () => run && run.stop('user');
 $('ouch').onclick = () => run && run.stop('pain');
 $('close').onclick = () => { $('play').hidden = true; $('start').focus(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && run) run.stop('hidden'); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') run ? run.stop('user') : ($('play').hidden = true); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') run ? run.stop('user') : $('play').hidden || $('close').click(); });
 
 const canRead = typeof BluetoothDevice !== 'undefined' && 'watchAdvertisements' in BluetoothDevice.prototype;
 $('support').textContent = 'This browser: Bluetooth ' + (navigator.bluetooth ? 'available' : 'not available') + ', automatic pod ID ' + (canRead ? 'available' : 'not available') + '.';
@@ -677,7 +911,7 @@ $('copyFlag').onclick = async e => {
   try { await navigator.clipboard.writeText($('flag').textContent); e.target.textContent = 'Copied'; }
   catch { getSelection().selectAllChildren($('flag')); e.target.textContent = 'Selected. Now copy it'; }
 };
-renderGame(); renderPods(); renderScores();
+renderPeople(); renderPods();
 </script>
 </body>
 </html>
