@@ -110,8 +110,9 @@ nav button[aria-current=page]{color:var(--accent);font-weight:700;box-shadow:ins
       <button id="go1">1. Setup</button><button id="go2">2. Lights</button><button id="go3">3. Duration</button>
     </div>
     <div id="step1">
-      <div id="savedBox"></div>
-      <h2>Game</h2>
+      <h2>My games</h2>
+      <ul class="pods" id="setupList"></ul>
+      <h2>Build a game</h2>
       <div class="choices" id="modes"></div>
       <h2>Stations</h2>
       <p class="soft">A station is a group of pods running its own copy of the game.</p>
@@ -148,9 +149,11 @@ nav button[aria-current=page]{color:var(--accent);font-weight:700;box-shadow:ins
       <label class="check"><input type="checkbox" id="sound" checked> Sounds</label>
       <div class="msg" id="summary"></div>
       <form id="sForm" class="card">
-        <label>Save this setup as<input type="text" id="sName" maxlength="40" autocomplete="off"></label>
-        <div class="row" style="margin-top:10px"><button>Save setup</button></div>
-        <ul class="pods" id="setupList" style="margin-top:10px"></ul>
+        <h2>Save this game</h2>
+        <label>Name<input type="text" id="sName" maxlength="40" autocomplete="off"></label>
+        <p class="soft" style="margin-top:8px">Saves every setting, plus the players and stations. Using a name you already have updates that game.</p>
+        <button class="main">Save game</button>
+        <p id="sNote" role="status" style="margin:10px 0 0"></p>
       </form>
     </div>
     <div id="startBar"><div>
@@ -257,6 +260,7 @@ nav button[aria-current=page]{color:var(--accent);font-weight:700;box-shadow:ins
     <button id="stop">Stop</button>
     <button id="next" class="main" hidden>Next player</button>
     <button id="again" class="main" hidden>Play again</button>
+    <button id="keep" hidden>Save this game</button>
     <button id="close" hidden>Done</button>
   </div>
 </div>
@@ -643,9 +647,6 @@ function renderGame() {
   $('back').hidden = step === 1; $('nextStep').hidden = step === 3; $('start').hidden = step !== 3;
 
   // Page 1: setup
-  fill('savedBox', setups.length && field('saved', 'My setups', [['', 'Choose a saved setup'], ...setups.map(s => [s.id, s.name])], '', v => {
-    const s = setups.find(x => x.id === v); if (s) Object.assign(opt, JSON.parse(JSON.stringify(s.o)));
-  }));
   renderChoices('modes', MODES, 'mode');
   const n = readyPods().length, each = podsEach();
   fill('stationBox', numField('stations', 'Stations', num(range(1, 6)), 'stations'),
@@ -944,7 +945,7 @@ async function nextTurn() {
   if (setupProblem()) return $('close').click();
   const { o, turns, turn } = session, groups = turns ? [[turns[turn]]] : session.groups;
   const list = readyPods().slice(0, o.stations * o.each), me = run = new Run(list, o, groups);
-  $('play').hidden = false; $('again').hidden = $('close').hidden = $('next').hidden = true; $('stop').hidden = $('ouch').hidden = false;
+  $('play').hidden = false; $('again').hidden = $('close').hidden = $('next').hidden = $('keep').hidden = true; $('stop').hidden = $('ouch').hidden = false;
   $('left').textContent = ''; $('right').textContent = MODES[o.mode].name; $('board').innerHTML = '';
   const solo = me.together ? null : me.lanes[0].player;
   $('sub').textContent = (solo && !solo.guest ? solo.name + ', you are ' + colorName(solo) + '. ' : '') + POSITIONS[o.position].name + (o.position === 'moving' ? '. No hopping.' : '. Both feet flat.');
@@ -991,7 +992,7 @@ function finish(r, list) {
   $('stop').hidden = $('ouch').hidden = true; $('close').hidden = false; $('left').textContent = ''; $('lights').hidden = true;
   $('again').hidden = r.why ? r.why === 'pain' : more; $('again').textContent = r.why ? 'Try again' : 'Play again';
   $('again').onclick = r.why ? nextTurn : play;
-  $('next').hidden = !more;
+  $('next').hidden = !more; $('keep').hidden = more || r.why === 'pain';
   if (more) $('next').textContent = 'Next: ' + ss.turns[ss.turn + 1].name;
   if (r.why) {
     const text = {
@@ -1242,20 +1243,36 @@ function goStep(n) { step = n; renderGame(); scrollTo(0, 0); }
 for (const n of [1, 2, 3]) $('go' + n).onclick = () => goStep(n);
 $('back').onclick = () => goStep(step - 1); $('nextStep').onclick = () => goStep(step + 1);
 $('showStations').onclick = showStations;
+function openGame(g) {
+  const o = JSON.parse(JSON.stringify(g.o));
+  Object.assign(opt, DEFAULTS, o);
+  // Players removed since the game was saved are skipped. Older saves have no player list.
+  if (g.who) { people.players.forEach(p => { p.on = g.who.includes(p.id); }); savePeople(); }
+  $('sName').value = ''; $('sNote').textContent = ''; changed();
+}
 function renderSetups() {
   const ul = $('setupList'); ul.innerHTML = '';
-  for (const s of setups) {
-    const li = el('li'), b = sure('Delete', 'Tap again to delete', () => { setups = setups.filter(x => x !== s); save('pt.setups', setups); renderSetups(); renderGame(); }, 'Delete setup ' + s.name);
-    b.type = 'button'; li.append(el('div', s.name, 'who'), b); ul.append(li);
+  if (!setups.length) ul.append(el('li', 'No saved games yet. Build one below, then save it on page 3.', 'soft'));
+  for (const g of setups) {
+    const o = { ...DEFAULTS, ...g.o }, li = el('li'), w = el('div', null, 'who');
+    w.append(el('b', g.name), el('small', MODES[o.mode].name + ', ' + o.stations + (o.stations === 1 ? ' station' : ' stations') + ', ' + POSITIONS[o.position].name + '. ' + rulesText(o)));
+    const go = button('Play', () => { openGame(g); if (setupProblem() || busy) $('startNote').scrollIntoView({ block: 'nearest' }); else play(); }, 'Play ' + g.name);
+    go.className = 'main';
+    li.append(w, go, button('Edit', () => { openGame(g); $('sName').value = g.name; scrollTo(0, $('modes').offsetTop - 60); }, 'Edit ' + g.name),
+      sure('Delete', 'Tap again to delete', () => { setups = setups.filter(x => x !== g); save('pt.setups', setups); renderSetups(); }, 'Delete ' + g.name));
+    ul.append(li);
   }
 }
 $('sForm').onsubmit = e => {
   e.preventDefault();
   const name = $('sName').value.trim(); if (!name) return $('sName').focus();
-  const { slots, ...o } = JSON.parse(JSON.stringify(opt));
-  setups = [...setups.filter(s => s.name !== name), { id: newId(), name, o }]; save('pt.setups', setups);
-  $('sName').value = ''; renderSetups(); renderGame();
+  const old = setups.find(g => g.name.toLowerCase() === name.toLowerCase());
+  const g = { id: old ? old.id : newId(), name, o: JSON.parse(JSON.stringify(opt)), who: playing().map(p => p.id) };
+  setups = old ? setups.map(x => x === old ? g : x) : [...setups, g];
+  const ok = save('pt.setups', setups); renderSetups(); if (ok) $('sName').value = '';
+  $('sNote').textContent = !ok ? 'This browser would not save the game.' : (old ? 'Updated ' : 'Saved ') + name + '. Find it under My games on page 1.';
 };
+$('keep').onclick = () => { $('close').click(); tab('train'); goStep(3); $('sName').focus(); $('sForm').scrollIntoView({ block: 'center' }); };
 renderSetups();
 
 $('start').onclick = play;
